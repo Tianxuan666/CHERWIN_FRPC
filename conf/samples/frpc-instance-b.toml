@@ -1,0 +1,16 @@
+serverAddr = "198.51.100.20"
+serverPort = 7001
+loginFailExit = false
+auth.method = "token"
+auth.token = "REPLACE_TOKEN_B"
+
+[webServer]
+addr = "127.0.0.1"
+port = 7401
+
+[[proxies]]
+name = "b-tcp"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8200
+remotePort = 6200

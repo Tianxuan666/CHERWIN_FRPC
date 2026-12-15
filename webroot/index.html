@@ -79,7 +79,19 @@ textarea { width: 100%; height: 260px; padding: 10px; border: 1px solid #e5e5ea;
 <div id="toast-wrap" class="toast-wrap"></div>
 
 <div class="header-title">CHERWIN FRPC</div>
-<div class="header-sub">模块 v1.2.2 | 核心 v0.69.1</div>
+<div class="header-sub">模块 v1.3.0 | 核心 v0.72.1 | frpc + frps 多实例</div>
+
+<div class="card" id="instance-card" style="padding:12px 14px;">
+    <div style="display:flex;gap:8px;align-items:center;">
+        <select id="instance-select" style="flex:1;padding:8px;border:1px solid #e5e5ea;border-radius:8px;font-size:13px;background:#fff;"></select>
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#3a3a3c;white-space:nowrap;"><input type="checkbox" id="autostart-check">开机自启</label>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;">
+        <input id="new-instance-name" placeholder="新实例名（字母/数字/-/_）" style="flex:1;padding:7px 8px;border:1px solid #e5e5ea;border-radius:8px;font-size:12px;">
+        <button class="btn btn-secondary" id="btn-new-frpc" style="flex:initial;padding:7px 10px;font-size:12px;">+ frpc</button>
+        <button class="btn btn-secondary" id="btn-new-frps" style="flex:initial;padding:7px 10px;font-size:12px;">+ frps</button>
+    </div>
+</div>
 
 <div class="status-line" id="status-line">
     <span class="dot-wrap"><span class="dot"></span></span>
@@ -102,17 +114,17 @@ textarea { width: 100%; height: 260px; padding: 10px; border: 1px solid #e5e5ea;
 </div>
 
 <div id="tab-status" class="tab-content active">
-    <div class="card">
-        <h2>服务端连接</h2>
+    <div class="card" id="card-server">
+        <h2 id="server-card-title">服务端连接</h2>
         <div class="info-row"><span class="info-label">状态</span><span class="info-value" id="server-status">检测中...</span></div>
         <div class="info-row"><span class="info-label">运行时间</span><span class="info-value" id="uptime">-</span></div>
         <div class="info-row"><span class="info-label">内存占用</span><span class="info-value" id="mem">-</span></div>
     </div>
-    <div class="card">
+    <div class="card" id="card-proxy">
         <h2>代理通道</h2>
         <div id="proxy-list"><span style="color:#8e8e93;font-size:13px;">检测中...</span></div>
     </div>
-    <div class="card">
+    <div class="card" id="card-dashboard">
         <h2>FRP 仪表盘</h2>
         <p style="font-size:13px;color:#8e8e93;margin-bottom:8px;">查看实时流量和隧道详情</p>
         <button class="btn btn-primary" id="btn-dashboard">打开 FRP 仪表盘</button>
@@ -122,11 +134,11 @@ textarea { width: 100%; height: 260px; padding: 10px; border: 1px solid #e5e5ea;
 <div id="tab-config" class="tab-content">
     <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h2 style="margin:0">frpc.toml</h2>
+            <h2 style="margin:0" id="config-title">frpc.toml</h2>
             <button class="btn btn-primary" id="btn-save-config" style="flex:initial;padding:8px 16px;">保存</button>
         </div>
         <textarea id="config-editor" spellcheck="false">加载中...</textarea>
-        <div id="config-template-hint" style="display:none;background:#ff9800;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;margin-top:8px;">⚠ 当前读取的是 frpc.toml.template（frpc.toml 不存在），修改后点「保存」即可生成。</div>
+        <div id="config-template-hint" style="display:none;background:#ff9800;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;margin-top:8px;">⚠ 当前读取的是模板（该实例还没有配置文件），修改后点「保存」即可生成。</div>
     </div>
 
     <div class="card" style="padding:0;overflow:hidden;">
@@ -507,7 +519,7 @@ localPath = "/sdcard"</pre>
 <div id="tab-logs" class="tab-content">
     <div class="card">
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-            <button class="btn btn-secondary" data-log="frpc" style="flex:1">FRPC 日志</button>
+            <button class="btn btn-secondary" data-log="instance" style="flex:1">实例日志</button>
             <button class="btn btn-secondary active" data-log="service" style="flex:1">服务日志</button>
             <button class="btn btn-secondary" id="btn-refresh-log" style="flex:initial;padding:8px 12px;">↻</button>
             <button class="btn btn-danger" id="btn-clear-log" style="flex:initial;padding:8px 12px;">清空</button>
@@ -527,11 +539,13 @@ var It = null;
 })();
 
 var MODDIR = "/data/adb/modules/CHERWIN_FRPC";
-var PID_FILE = MODDIR + "/run/frpc.pid";
-var CONF_FILE = MODDIR + "/conf/frpc.toml";
-var FRPC_LOG = MODDIR + "/log/frpc.log";
 var SRV_LOG = MODDIR + "/log/service.log";
-var BACKUP_FILE = "/data/local/tmp/.frpc_config_backup";
+var AUTOSTART_FILE = MODDIR + "/conf/autostart.conf";
+var FRPCTL = MODDIR + "/lib/frpctl.sh";
+
+var INSTANCES = [];
+var CUR = null;
+var _curWebPort = 0;
 
 var _marker = 0;
 function $(id) { return document.getElementById(id); }
@@ -551,8 +565,8 @@ function sh(cmd) {
         var timedOut = false;
         var timer = setTimeout(function(){
             timedOut = true;
-            resolve({code:-1,out:'', timedout:true});
-        }, 8000);
+            resolve({code:-1,out:'',timedout:true});
+        }, 20000);
 
         var done = function(code, stdout) {
             if (timedOut) return;
@@ -610,10 +624,6 @@ function b64decode(b64) {
     } catch(e) { return ''; }
 }
 
-function backupConfig() {
-    return sh('cp "'+CONF_FILE+'" "'+BACKUP_FILE+'" 2>/dev/null || true');
-}
-
 function b64encode(str) {
     var encoder = new TextEncoder();
     var bytes = encoder.encode(str);
@@ -624,19 +634,97 @@ function b64encode(str) {
     return btoa(binary);
 }
 
-function isRunning() {
-    return sh('[ -f "'+PID_FILE+'" ] && cat "'+PID_FILE+'" || true');
+function pidPath(t, n) { return MODDIR + '/run/' + t + '-' + n + '.pid'; }
+function confPath(t, n) { return MODDIR + '/conf/' + t + '/' + n + '.toml'; }
+function logPath(t, n) { return MODDIR + '/log/' + t + '-' + n + '.log'; }
+
+function tomlGet(content, key) {
+    if (!content) return '';
+    var lines = content.split('\n');
+    var sec = '';
+    for (var i = 0; i < lines.length; i++) {
+        var l = lines[i].trim();
+        if (!l || l.charAt(0) === '#') continue;
+        if (l.charAt(0) === '[') {
+            sec = l.replace(/^\[+/, '').replace(/\].*$/, '').trim();
+            continue;
+        }
+        var eq = l.indexOf('=');
+        if (eq < 0) continue;
+        var k = l.slice(0, eq).trim();
+        var v = l.slice(eq + 1).trim();
+        var full = sec ? sec + '.' + k : k;
+        if (full === key) {
+            v = v.replace(/\s*#.*$/, '').replace(/"/g, '').trim();
+            return v;
+        }
+    }
+    return '';
+}
+
+async function getPid(t, n) {
+    var pf = pidPath(t, n);
+    var r = await sh('p=$(cat "'+pf+'" 2>/dev/null | tr -dc 0-9); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo "$p" || true');
+    var pid = (r.out || '').trim();
+    return /^\d+$/.test(pid) ? pid : '';
+}
+
+async function refreshAutostartCheck() {
+    if (!CUR) { $('autostart-check').checked = false; return; }
+    var line = CUR.type + '|' + CUR.name;
+    var r = await sh('grep -qxF "'+line+'" "'+AUTOSTART_FILE+'" 2>/dev/null && echo yes || echo no');
+    $('autostart-check').checked = ((r.out || '').trim() === 'yes');
+}
+
+async function loadInstances(preferId) {
+    var r = await sh('for f in "'+MODDIR+'/conf/frpc"/*.toml "'+MODDIR+'/conf/frps"/*.toml; do [ -f "$f" ] && echo "$f"; done');
+    var arr = [];
+    (r.out || '').split('\n').forEach(function(p){
+        p = p.trim();
+        if (!p) return;
+        var m = p.match(/\/conf\/(frpc|frps)\/([^\/]+)\.toml$/);
+        if (m) arr.push({ type: m[1], name: m[2], id: m[1] + '-' + m[2] });
+    });
+    INSTANCES = arr;
+    var sel = $('instance-select');
+    sel.innerHTML = '';
+    if (!arr.length) {
+        CUR = null;
+        sel.innerHTML = '<option value="">暂无实例，请新建</option>';
+        refreshAll();
+        return null;
+    }
+    arr.forEach(function(inst){
+        var opt = document.createElement('option');
+        opt.value = inst.id;
+        opt.textContent = (inst.type === 'frps' ? '[frps] ' : '[frpc] ') + inst.name;
+        sel.appendChild(opt);
+    });
+    var want = preferId || (CUR && CUR.id) || '';
+    if (!want) { try { want = localStorage.getItem('cherwin_frpc_cur') || ''; } catch(e) {} }
+    var found = arr.filter(function(x){ return x.id === want; })[0] || arr[0];
+    CUR = found;
+    sel.value = CUR.id;
+    try { localStorage.setItem('cherwin_frpc_cur', CUR.id); } catch(e) {}
+    await refreshAutostartCheck();
+    return CUR;
 }
 
 async function refreshStatus() {
+    if (!CUR) {
+        document.body.className = 'stopped';
+        $('status-text').textContent = '无配置实例';
+        $('pid-badge').classList.add('hidden');
+        ['btn-start','btn-stop','btn-restart'].forEach(function(id){ $(id).classList.add('hidden'); });
+        return false;
+    }
     $('status-text').textContent = '检测中...';
-    var r = await isRunning();
-    var pid = (r.out || '').trim();
-    var running = pid && /^\d+$/.test(pid);
+    var pid = await getPid(CUR.type, CUR.name);
+    var running = !!pid;
     document.body.className = running ? 'running' : 'stopped';
-    $('status-text').textContent = running ? '运行中' : '已停止';
+    $('status-text').textContent = (running ? '运行中' : '已停止') + ' · ' + CUR.id;
     if (running) {
-        $('pid-badge').textContent = 'PID: '+pid;
+        $('pid-badge').textContent = 'PID: ' + pid;
         $('pid-badge').classList.remove('hidden');
     } else {
         $('pid-badge').classList.add('hidden');
@@ -647,9 +735,17 @@ async function refreshStatus() {
     return running;
 }
 
-async function refreshServer() {
+async function refreshServer(running) {
+    if (!CUR) return false;
+    if (CUR.type === 'frps') {
+        $('server-card-title').textContent = 'frps 服务端';
+        $('server-status').textContent = running ? 'frps 运行中' : '已停止';
+        return false;
+    }
+    $('server-card-title').textContent = '服务端连接';
     $('server-status').textContent = '检测中...';
-    var r = await sh('grep -E "login to server success|connect to server error|login to server failed|i/o timeout|connection refused" "'+FRPC_LOG+'" 2>/dev/null | tail -1');
+    var lf = logPath(CUR.type, CUR.name);
+    var r = await sh('grep -E "login to server success|connect to server error|login to server failed|i/o timeout|connection refused" "'+lf+'" 2>/dev/null | tail -1');
     var log = r.out || '';
     var connected = log.indexOf('success') >= 0;
     if (connected) $('server-status').textContent = '已连接';
@@ -660,15 +756,23 @@ async function refreshServer() {
 }
 
 async function refreshProxy(serverConnected) {
+    if (!CUR || CUR.type !== 'frpc') {
+        $('card-proxy').classList.add('hidden');
+        $('proxy-list').innerHTML = '';
+        return;
+    }
+    $('card-proxy').classList.remove('hidden');
     $('proxy-list').innerHTML = '<span style="color:#8e8e93;font-size:13px;">检测中...</span>';
-    var r = await sh('grep -E "^name = " "'+CONF_FILE+'" 2>/dev/null | head -20');
+    var cf = confPath(CUR.type, CUR.name);
+    var lf = logPath(CUR.type, CUR.name);
+    var r = await sh('grep -E "^name = " "'+cf+'" 2>/dev/null | head -20');
     var names = (r.out || '').trim().split('\n').filter(Boolean).map(function(l){ return l.replace(/^name = /,'').replace(/"/g,'').trim(); });
     if (names.length === 0) { $('proxy-list').innerHTML = '<span style="color:#8e8e93;font-size:13px;">暂未配置代理</span>'; return; }
     var html = '';
-    for (var i=0;i<names.length;i++) {
+    for (var i = 0; i < names.length; i++) {
         var ok = false;
         if (serverConnected) {
-            var nr = await sh('grep -F "'+names[i]+'" "'+FRPC_LOG+'" 2>/dev/null | tail -1');
+            var nr = await sh('grep -F "'+names[i]+'" "'+lf+'" 2>/dev/null | tail -1');
             ok = (nr.out || '').indexOf('success') >= 0;
         }
         var badge = ok ? 'badge-ok' : 'badge-fail';
@@ -679,10 +783,11 @@ async function refreshProxy(serverConnected) {
 }
 
 async function refreshUptime() {
-    var r = await isRunning();
-    var pid = (r.out || '').trim();
-    if (pid && /^\d+$/.test(pid)) {
-        var et = await sh('echo $(( $(date +%s) - $(stat -c %Y "'+PID_FILE+'") )) | awk \'{s=$1; d=int(s/86400); s%=86400; h=int(s/3600); s%=3600; m=int(s/60); s%=60; if(d) printf "%dd ",d; printf "%02d:%02d:%02d",h,m,s}\'');
+    if (!CUR) { $('uptime').textContent = '-'; $('mem').textContent = '-'; return; }
+    var pid = await getPid(CUR.type, CUR.name);
+    var pf = pidPath(CUR.type, CUR.name);
+    if (pid) {
+        var et = await sh('echo $(( $(date +%s) - $(stat -c %Y "'+pf+'") )) | awk \'{s=$1; d=int(s/86400); s%=86400; h=int(s/3600); s%=3600; m=int(s/60); s%=60; if(d) printf "%dd ",d; printf "%02d:%02d:%02d",h,m,s}\'');
         $('uptime').textContent = (et.out || '').trim() || '-';
         var m = await sh('ps -o rss= -p '+pid+' 2>/dev/null | tr -d " " || cat /proc/'+pid+'/status 2>/dev/null | grep VmRSS | awk \'{print $2}\' || ps '+pid+' 2>/dev/null | awk \'$1~/^[0-9]/{print $4}\'');
         var mem = (m.out || '').trim();
@@ -697,64 +802,68 @@ async function refreshUptime() {
     }
 }
 
+async function refreshDashboard() {
+    if (!CUR) { _curWebPort = 0; $('card-dashboard').classList.add('hidden'); return; }
+    var r = await readFile(confPath(CUR.type, CUR.name));
+    var content = b64decode(r.out || '');
+    var port = parseInt(tomlGet(content, 'webServer.port') || '0', 10);
+    if (isNaN(port) || port <= 0) {
+        _curWebPort = 0;
+        $('card-dashboard').classList.add('hidden');
+        return;
+    }
+    _curWebPort = port;
+    $('card-dashboard').classList.remove('hidden');
+    $('btn-dashboard').textContent = '打开 FRP 仪表盘 (127.0.0.1:' + port + ')';
+}
+
 async function refreshAll() {
     var running = await refreshStatus();
+    await refreshDashboard();
     if (running) {
-        var connected = await refreshServer();
+        var connected = await refreshServer(running);
         await refreshProxy(connected);
         await refreshUptime();
+    } else {
+        if (CUR) {
+            $('server-status').textContent = '已停止';
+            await refreshProxy(false);
+        } else {
+            $('card-proxy').classList.add('hidden');
+            $('server-status').textContent = '-';
+        }
+        $('uptime').textContent = '-';
+        $('mem').textContent = '-';
     }
 }
 
 $('btn-start').onclick = async function(){
-    var check = await isRunning();
-    var pid = (check.out || '').trim();
-    if (pid && /^\d+$/.test(pid)) {
-        toast('已在运行中 (PID: '+pid+')');
-        return;
-    }
+    if (!CUR) return;
     toast('正在启动...');
-    await sh('nohup '+MODDIR+'/bin/frpc -c "'+CONF_FILE+'" > "'+FRPC_LOG+'" 2>&1 & echo $! > "'+PID_FILE+'"');
-    var r = await readFile(PID_FILE);
-    var pid = b64decode(r.out || '').trim();
-    if (pid) {
-        await sh('sed -i "/^description=/c\\description=▶️ 运行中  (PID: '+pid+')" "'+MODDIR+'/module.prop"');
-        $('status-text').textContent = '运行中';
-        $('pid-badge').textContent = 'PID: '+pid;
-        $('pid-badge').classList.remove('hidden');
-        document.body.className = 'running';
-    }
-    toast('已启动');
+    var r = await sh('"'+FRPCTL+'" start '+CUR.type+' '+CUR.name);
+    if (r.code && r.code !== 0) toast(((r.out || '启动失败').trim().split('\n').pop() || '启动失败'));
+    else toast('已启动');
     refreshAll();
 };
 
 $('btn-stop').onclick = async function(){
+    if (!CUR) return;
     toast('正在停止...');
-    await sh('if [ -f "'+PID_FILE+'" ]; then kill $(cat "'+PID_FILE+'"); rm -f "'+PID_FILE+'"; fi');
-    await sh('for i in 1 2 3 4 5; do grep -q ":1CE8" /proc/net/tcp 2>/dev/null || break; sleep 1; done');
-    await sh('sed -i "/^description=/c\\description=⏹️ 已停止" "'+MODDIR+'/module.prop"');
-    $('status-text').textContent = '已停止';
-    $('pid-badge').classList.add('hidden');
-    document.body.className = 'stopped';
-    toast('已停止');
+    var r = await sh('"'+FRPCTL+'" stop '+CUR.type+' '+CUR.name);
+    if (r.code && r.code !== 0) toast(((r.out || '停止失败').trim().split('\n').pop() || '停止失败'));
+    else toast('已停止');
     refreshAll();
 };
 
 $('btn-dashboard').onclick = function(){
-    window.open('http://127.0.0.1:7400','_blank');
+    if (_curWebPort > 0) window.open('http://127.0.0.1:' + _curWebPort, '_blank');
+    else toast('当前实例未配置 webServer.port');
 };
 
 $('btn-restart').onclick = async function(){
+    if (!CUR) return;
     toast('正在重启...');
-    await sh('if [ -f "'+PID_FILE+'" ]; then kill $(cat "'+PID_FILE+'"); rm -f "'+PID_FILE+'"; fi');
-    await sh('for i in 1 2 3 4 5; do grep -q ":1CE8" /proc/net/tcp 2>/dev/null || break; sleep 1; done');
-    await sh('sed -i "/^description=/c\\description=⏹️ 已停止" "'+MODDIR+'/module.prop"');
-    await sh('nohup '+MODDIR+'/bin/frpc -c "'+CONF_FILE+'" > "'+FRPC_LOG+'" 2>&1 & echo $! > "'+PID_FILE+'"');
-    var r = await readFile(PID_FILE);
-    var pid = b64decode(r.out || '').trim();
-    if (pid) {
-        await sh('sed -i "/^description=/c\\description=▶️ 运行中  (PID: '+pid+')" "'+MODDIR+'/module.prop"');
-    }
+    await sh('"'+FRPCTL+'" restart '+CUR.type+' '+CUR.name);
     toast('已重启');
     refreshAll();
 };
@@ -762,38 +871,43 @@ $('btn-restart').onclick = async function(){
 var _configIsTemplate = false;
 
 async function loadConfig() {
+    if (!CUR) {
+        $('config-title').textContent = '无实例';
+        $('config-editor').value = '# 暂无配置实例，请在上方输入实例名并点击 + frpc / + frps 新建';
+        $('config-template-hint').style.display = 'none';
+        return;
+    }
+    $('config-title').textContent = CUR.type + '/' + CUR.name + '.toml';
     $('config-editor').value = '加载中...';
-    var r = await readFile(CONF_FILE);
+    var r = await readFile(confPath(CUR.type, CUR.name));
     _configIsTemplate = false;
     var content = b64decode(r.out || '').trim();
     if (!content) {
-        r = await readFile(MODDIR + '/conf/frpc.toml.template');
+        r = await readFile(MODDIR + '/conf/templates/' + CUR.type + '.toml');
         content = b64decode(r.out || '').trim();
         _configIsTemplate = true;
     }
     $('config-editor').value = content || '# 配置文件为空';
-    var hint = $('config-template-hint');
-    if (hint) hint.style.display = _configIsTemplate ? 'block' : 'none';
+    $('config-template-hint').style.display = _configIsTemplate ? 'block' : 'none';
 }
 
 $('btn-save-config').onclick = async function(){
+    if (!CUR) { toast('请先新建实例'); return; }
+    var path = confPath(CUR.type, CUR.name);
     var content = $('config-editor').value;
     var b64 = b64encode(content);
-    await sh('echo ' + b64 + ' | base64 -d > "' + CONF_FILE + '"');
-    toast('配置已保存');
-    await sh('if [ -f "'+PID_FILE+'" ]; then kill $(cat "'+PID_FILE+'"); rm -f "'+PID_FILE+'"; fi');
-    await sh('for i in 1 2 3 4 5; do grep -q ":1CE8" /proc/net/tcp 2>/dev/null || break; sleep 1; done');
-    await sh('nohup '+MODDIR+'/bin/frpc -c "'+CONF_FILE+'" > "'+FRPC_LOG+'" 2>&1 & echo $! > "'+PID_FILE+'"');
-    toast('已重启');
-    // 等待 frpc 成功连接后备份（最多 20s）
-    for (var i = 0; i < 4; i++) {
-        await sh('sleep 5');
-        var c = await sh('grep -q "login to server success" "'+FRPC_LOG+'" 2>/dev/null && echo ok || true');
-        if ((c.out || '').trim() === 'ok') {
-            await backupConfig();
-            break;
-        }
+    await sh('echo ' + b64 + ' | base64 -d > "' + path + '.new"');
+    var v = await sh('"'+MODDIR+'/bin/' + CUR.type + '" verify -c "' + path + '.new" 2>&1');
+    if (v.code && v.code !== 0) {
+        var msg = ((v.out || '').trim().split('\n').pop() || '校验失败');
+        toast('配置校验失败：' + msg);
+        await sh('rm -f "' + path + '.new"');
+        return;
     }
+    await sh('mv "' + path + '.new" "' + path + '"');
+    $('config-template-hint').style.display = 'none';
+    toast('配置已保存（校验通过），正在重启实例...');
+    await sh('"'+FRPCTL+'" restart ' + CUR.type + ' ' + CUR.name);
     refreshAll();
 };
 
@@ -812,13 +926,18 @@ $('guide-toggle').onclick = function(){
 var logType = 'service';
 async function loadLog() {
     $('log-viewer').textContent = '读取中...';
-    var path = logType === 'frpc' ? FRPC_LOG : SRV_LOG;
+    var path = SRV_LOG;
+    if (logType === 'instance') {
+        if (!CUR) { $('log-viewer').textContent = '暂无实例'; return; }
+        path = logPath(CUR.type, CUR.name);
+    }
     var r = await sh('tail -n 100 "'+path+'" 2>/dev/null || echo "暂无日志"');
     $('log-viewer').textContent = r.out || '暂无日志';
     $('log-viewer').scrollTop = $('log-viewer').scrollHeight;
 }
 
 var SETTINGS_FILE = MODDIR + '/conf/settings.conf';
+var SETTINGS_BACKUP = '/data/local/tmp/.frpc_settings_backup';
 
 function s(v) { return (v||'').trim(); }
 
@@ -854,9 +973,54 @@ $('btn-save-settings').onclick = async function(){
     ];
     var content = lines.join('\n') + '\n';
     await sh('echo "' + content.replace(/"/g,'\\"') + '" > "' + SETTINGS_FILE + '"');
-    await sh('cp "'+SETTINGS_FILE+'" /data/local/tmp/.frpc_settings_backup 2>/dev/null || true');
+    await sh('cp "' + SETTINGS_FILE + '" "' + SETTINGS_BACKUP + '" 2>/dev/null || true');
     toast('模块设置已保存（下次刷机自动恢复）');
 };
+
+$('instance-select').onchange = async function(){
+    var id = this.value;
+    var f = INSTANCES.filter(function(x){ return x.id === id; })[0];
+    if (!f) return;
+    CUR = f;
+    try { localStorage.setItem('cherwin_frpc_cur', CUR.id); } catch(e) {}
+    await refreshAutostartCheck();
+    refreshAll();
+    var activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) {
+        if (activeTab.dataset.tab === 'config') loadConfig();
+        if (activeTab.dataset.tab === 'logs') loadLog();
+    }
+};
+
+$('autostart-check').onchange = async function(){
+    if (!CUR) { this.checked = false; return; }
+    var line = CUR.type + '|' + CUR.name;
+    if (this.checked) {
+        await sh('grep -qxF "'+line+'" "'+AUTOSTART_FILE+'" 2>/dev/null || echo "'+line+'" >> "'+AUTOSTART_FILE+'"');
+    } else {
+        await sh('grep -vxF "'+line+'" "'+AUTOSTART_FILE+'" 2>/dev/null > "'+AUTOSTART_FILE+'.tmp"; mv "'+AUTOSTART_FILE+'.tmp" "'+AUTOSTART_FILE+'"');
+    }
+    toast(this.checked ? '已加入开机自启' : '已取消开机自启');
+};
+
+async function createInstance(type) {
+    var name = ($('new-instance-name').value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!name) { toast('请输入新实例名称（字母/数字/-/_）'); return; }
+    var r = await sh('"'+FRPCTL+'" create '+type+' '+name);
+    if (r.code && r.code !== 0) {
+        toast(((r.out || '创建失败').trim().split('\n').pop() || '创建失败'));
+        return;
+    }
+    $('new-instance-name').value = '';
+    await loadInstances(type + '-' + name);
+    toast('已创建 ' + type + '/' + name + '.toml（端口已自动错开），请编辑配置后保存');
+    var activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab && activeTab.dataset.tab === 'config') loadConfig();
+    refreshAll();
+}
+
+$('btn-new-frpc').onclick = function(){ createInstance('frpc'); };
+$('btn-new-frps').onclick = function(){ createInstance('frps'); };
 
 var _defer = null;
 document.querySelectorAll('[data-tab]').forEach(function(b){
@@ -884,29 +1048,35 @@ document.querySelectorAll('[data-log]').forEach(function(b){
 
 $('btn-refresh-log').onclick = loadLog;
 $('btn-clear-log').onclick = async function(){
-    await sh('> "'+FRPC_LOG+'"; > "'+SRV_LOG+'"');
+    if (logType === 'instance') {
+        if (CUR) await sh('> "'+logPath(CUR.type, CUR.name)+'"');
+    } else {
+        await sh('> "'+SRV_LOG+'"');
+    }
     toast('日志已清空');
     loadLog();
 };
 
-function init() {
+async function init() {
     if (!It) {
         $('status-text').textContent = '请从 KernelSU 模块内打开';
         return;
     }
     $('status-text').textContent = '初始化...';
+    await loadInstances();
     setTimeout(function(){
         refreshAll();
         setInterval(refreshAll, 6000);
-    }, 800);
+    }, 300);
 }
 
 init();
 })();
+
 </script>
 <div style="text-align:center;padding:16px 0 8px;font-size:11px;color:#8e8e93;line-height:1.6;">
-    CHERWIN FRPC · By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
-    <a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>
+    CHERWIN FRPC 多实例 Fork v1.3.0 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
+    <a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>（上游 v1.2.2）
 </div>
 </body>
 </html>

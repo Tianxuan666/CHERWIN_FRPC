@@ -1,0 +1,13 @@
+bindPort = 7000
+auth.method = "token"
+auth.token = "REPLACE_TOKEN"
+
+[webServer]
+addr = "127.0.0.1"
+port = 7500
+user = "admin"
+password = "REPLACE_ADMIN_PASSWORD"
+
+[metricsServer]
+addr = "127.0.0.1"
+port = 7402

@@ -1,0 +1,22 @@
+# CHERWIN_FRPC frps 实例模板（新建实例时复制，frpctl.sh create frps <name> 会自动分配 bindPort/webServer.port/metricsServer.port）
+# 连接端口（开放给 frpc 客户端连接）
+bindPort = 7000
+
+# 身份验证（与 frpc 客户端保持一致）
+auth.method = "token"
+auth.token = "your_strong_token_here"
+
+# 日志配置
+log.to = "console"
+log.level = "debug"
+log.maxDays = 3
+
+# frps Dashboard（本地管理面板）
+webServer.addr = "127.0.0.1"
+webServer.port = 7500
+webServer.user = "admin"
+webServer.password = "admin"
+
+# frp v0.72+ 独立指标/健康检查端口（不暴露 Dashboard 与 admin API）
+metricsServer.addr = "127.0.0.1"
+metricsServer.port = 7402

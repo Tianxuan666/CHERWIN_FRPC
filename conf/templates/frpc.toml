@@ -1,0 +1,30 @@
+# CHERWIN_FRPC frpc 实例模板（新建实例时复制，frpctl.sh create frpc <name> 会自动分配 webServer.port）
+# 连接服务端配置
+serverAddr = "127.0.0.1" # 请替换为真实服务器公网 IP 或域名
+serverPort = 7000
+
+# 首次连接失败后自动重试（不退出进程）
+loginFailExit = false
+
+# 身份验证（与服务端保持一致）
+auth.method = "token"
+auth.token = "your_strong_token_here"
+
+# 日志配置
+log.to = "console"
+log.level = "debug"
+log.maxDays = 3
+
+# 客户端本地 Web 控制台配置（FRP 原生 Dashboard）
+webServer.addr = "0.0.0.0"
+webServer.port = 7400
+webServer.user = "admin"
+webServer.password = "admin"
+
+# --- 代理配置示例（同一 server 多个隧道 = 多个 [[proxies]]，name 必须唯一） ---
+# [[proxies]]
+# name = "ssh"
+# type = "tcp"
+# localIP = "127.0.0.1"
+# localPort = 22
+# remotePort = 6000

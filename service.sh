@@ -1,22 +1,21 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
+if [ ! -d "$MODDIR/conf" ] && [ -d "./conf" ]; then MODDIR=$(pwd); fi
 [ -d "$MODDIR/conf" ] || MODDIR="/data/adb/modules/CHERWIN_FRPC"
 
-chmod 755 $MODDIR/bin/frpc
+. "$MODDIR/lib/frpctl.sh"
 
-mkdir -p $MODDIR/log
-mkdir -p $MODDIR/run
+chmod 755 "$BIN_DIR/frpc" "$BIN_DIR/frps" 2>/dev/null
+mkdir -p "$RUN_DIR" "$LOG_DIR" "$FRPC_CONF_DIR" "$FRPS_CONF_DIR"
 
-# 开机恢复配置：有备份则无条件使用（已知可用的配置）
-if [ -f /data/local/tmp/.frpc_config_backup ]; then
-    cp /data/local/tmp/.frpc_config_backup "$MODDIR/conf/frpc.toml"
-    echo "[$(date)] Restored frpc.toml from backup (overwrote extracted file)" >> $MODDIR/log/service.log
-elif [ ! -s "$MODDIR/conf/frpc.toml" ]; then
-    if [ -f "$MODDIR/conf/frpc.toml.template" ]; then
-        cp "$MODDIR/conf/frpc.toml.template" "$MODDIR/conf/frpc.toml"
-        echo "[$(date)] Created frpc.toml from template" >> $MODDIR/log/service.log
-    fi
+# 开机恢复整目录配置备份（/data/local/tmp/.cherwin_frpc_backup/conf）
+if [ -d "$FRP_BACKUP_DIR/conf" ]; then
+    frp_restore_backup
 fi
+
+# 旧单实例布局迁移（conf/frpc.toml -> conf/frpc/default.toml）
+# 同时校验配置；编码损坏/非法 TOML 会用 conf/templates/frpc.toml 重建
+frp_migrate_legacy
 
 # 加载自定义设置（优先从备份恢复）
 SETTINGS_FILE="$MODDIR/conf/settings.conf"
@@ -24,7 +23,7 @@ SETTINGS_BACKUP="/data/local/tmp/.frpc_settings_backup"
 if [ -f "$SETTINGS_BACKUP" ]; then
     if ! diff "$SETTINGS_FILE" "$SETTINGS_BACKUP" >/dev/null 2>&1; then
         cp "$SETTINGS_BACKUP" "$SETTINGS_FILE" 2>/dev/null
-        echo "[$(date)] Restored settings.conf from backup" >> $MODDIR/log/service.log
+        frp_log "Restored settings.conf from backup"
     fi
 fi
 [ -f "$SETTINGS_FILE" ] && . "$SETTINGS_FILE"
@@ -38,126 +37,66 @@ FAULT_RESTART=${FAULT_RESTART:-1}
 BATTERY_PROTECT=${BATTERY_PROTECT:-1}
 BATTERY_LEVEL=${BATTERY_LEVEL:-20}
 
-update_description() {
-    local pid=""
-    if [ -f "$MODDIR/run/frpc.pid" ]; then
-        pid=$(cat "$MODDIR/run/frpc.pid")
-        if kill -0 "$pid" 2>/dev/null; then
-            sed -i "/^description=/c\description=▶️ 运行中 (PID: $pid)" "$MODDIR/module.prop"
-            return
-        fi
-    fi
-    sed -i "/^description=/c\description=⏹️ 已停止" "$MODDIR/module.prop"
-}
-
+# 低电量保护（暂缓项：沿用原阈值/判定逻辑，仅从单实例 frpc 扩展为停止全部自启动实例）
 check_battery_and_stop() {
     while true; do
         sleep 300
         [ "$BATTERY_PROTECT" = "1" ] || continue
-        if [ -f "$MODDIR/run/frpc.pid" ]; then
-            local pid=$(cat "$MODDIR/run/frpc.pid")
-            if kill -0 "$pid" 2>/dev/null; then
-                local battery_level=$(dumpsys battery | grep "level:" | awk '{print $2}')
-                local status=$(dumpsys battery | grep "status:" | awk '{print $2}')
-                if [ "$battery_level" -lt "$BATTERY_LEVEL" ] && [ "$status" != "2" ] && [ "$status" != "5" ]; then
-                    kill "$pid"
-                    rm -f "$MODDIR/run/frpc.pid"
-                    echo "[$(date)] Auto-stopped frpc: Battery critical (${battery_level}% < ${BATTERY_LEVEL}%) and not charging." >> "$MODDIR/log/service.log"
-                    update_description
+        local _ids=$(frp_autostart_ids)
+        [ -n "$_ids" ] || continue
+        local _any=0 _id
+        for _id in $_ids; do
+            frp_is_running "$_id" && _any=1
+        done
+        [ "$_any" = "1" ] || continue
+        local _battery_level=$(dumpsys battery | grep "level:" | awk '{print $2}')
+        local _status=$(dumpsys battery | grep "status:" | awk '{print $2}')
+        case "$_battery_level" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        if [ "$_battery_level" -lt "$BATTERY_LEVEL" ] && [ "$_status" != "2" ] && [ "$_status" != "5" ]; then
+            for _id in $_ids; do
+                if frp_is_running "$_id"; then
+                    frp_stop "${_id%%-*}" "${_id#*-}" >/dev/null 2>&1
                 fi
-            fi
+            done
+            frp_log "Auto-stopped frp instances: Battery critical (${_battery_level}% < ${BATTERY_LEVEL}%) and not charging."
+            frp_update_description
         fi
         sleep 300
     done
 }
 
-start_frpc() {
-    local bin=$MODDIR/bin/frpc
-    local conf=$MODDIR/conf/frpc.toml
-    local log=$MODDIR/log/frpc.log
-
-    if [ -f $MODDIR/run/frpc.pid ]; then
-        local pid=$(cat $MODDIR/run/frpc.pid)
-        if kill -0 $pid 2>/dev/null; then
-            echo "[$(date)] frpc is already running with PID $pid" >> $MODDIR/log/service.log
-            return
-        fi
-    fi
-
-    if [ -f "$conf" ]; then
-        # 注入 loginFailExit = false，防止首次失败后 frpc 自行退出
-        if ! grep -q "^loginFailExit" "$conf" 2>/dev/null; then
-            {
-                echo "loginFailExit = false"
-                echo ""
-                cat "$conf"
-            } > "$conf.tmp" && mv "$conf.tmp" "$conf"
-            echo "[$(date)] Injected loginFailExit = false into config" >> $MODDIR/log/service.log
-        fi
-        nohup $bin -c $conf > $log 2>&1 &
-        local pid=$!
-        echo $pid > $MODDIR/run/frpc.pid
-        echo "[$(date)] Started frpc with PID $pid" >> $MODDIR/log/service.log
-        update_description
-        # 等待 frpc 成功连接服务端后再备份（最多 30s）
-        for i in 1 2 3 4 5 6; do
-            if grep -q "login to server success" "$log" 2>/dev/null; then
-                cp "$conf" /data/local/tmp/.frpc_config_backup 2>/dev/null
-                echo "[$(date)] Config backed up after successful login" >> $MODDIR/log/service.log
-                break
-            fi
-            sleep 5
-        done
-    else
-        echo "[$(date)] Error: Config file not found at $conf" >> $MODDIR/log/service.log
-    fi
-}
-
-stop_frpc() {
-    if [ -f "$MODDIR/run/frpc.pid" ]; then
-        local pid=$(cat "$MODDIR/run/frpc.pid")
-        if kill -0 "$pid" 2>/dev/null; then
-            kill "$pid"
-            echo "[$(date)] Stopped frpc (PID $pid)" >> $MODDIR/log/service.log
-        fi
-        rm -f "$MODDIR/run/frpc.pid"
-    fi
-    # Wait for port 7400 to be released before next start
-    local port_hex=$(printf "%04X" 7400)
-    for i in 1 2 3 4 5; do
-        grep -q ":$port_hex" /proc/net/tcp 2>/dev/null || break
-        sleep 1
-    done
-    update_description
-}
-
-# 连接异常自动重启监测（自愈）
+# 连接异常自动重启监测（暂缓项：沿用原日志启发式，按实例遍历）
 watchdog_connection() {
-    echo "[$(date)] Watchdog started (FAULT_RESTART=${FAULT_RESTART})" >> "$MODDIR/log/service.log"
+    frp_log "Watchdog started (FAULT_RESTART=${FAULT_RESTART})"
     while true; do
         sleep 20
         [ "$FAULT_RESTART" = "1" ] || continue
-        if [ ! -f "$MODDIR/run/frpc.pid" ]; then
-            continue
-        fi
-        local pid=$(cat "$MODDIR/run/frpc.pid")
-        if ! kill -0 "$pid" 2>/dev/null; then
-            echo "[$(date)] Watchdog: frpc died, restarting" >> "$MODDIR/log/service.log"
-            start_frpc
-            continue
-        fi
-        local recent=$(tail -n 3 "$MODDIR/log/frpc.log" 2>/dev/null)
-        if echo "$recent" | grep -q "login to server success"; then
-            :
-        elif echo "$recent" | grep -Eq "connect to server error|login to server failed|i/o timeout|connection refused|i/o deadline"; then
-            echo "[$(date)] Watchdog: errors detected, restarting frpc" >> "$MODDIR/log/service.log"
-            stop_frpc
-            start_frpc
-        fi
+        local _ids=$(frp_autostart_ids)
+        [ -n "$_ids" ] || continue
+        for _id in $_ids; do
+            local _t=${_id%%-*} _n=${_id#*-}
+            local _lf=$(frp_log_file "$_id")
+            if ! frp_is_running "$_id"; then
+                frp_log "Watchdog: $_id died, restarting"
+                frp_start "$_t" "$_n" >/dev/null 2>&1
+                continue
+            fi
+            # 日志错误启发式只针对 frpc（frps 为服务端，无 login to server 语义）
+            [ "$_t" = "frpc" ] || continue
+            local recent=$(tail -n 3 "$_lf" 2>/dev/null)
+            if echo "$recent" | grep -q "login to server success"; then
+                :
+            elif echo "$recent" | grep -Eq "connect to server error|login to server failed|i/o timeout|connection refused|i/o deadline"; then
+                frp_log "Watchdog: errors detected in $_id, restarting frpc"
+                frp_restart "$_t" "$_n" >/dev/null 2>&1
+            fi
+        done
     done
 }
 
-# 调度器主循环
+# 调度器主循环（定时时段 + 网络守卫，作用于全部自启动实例）
 scheduler_loop() {
     while true; do
         # 每次循环重新加载设置（WebUI 修改后可即时生效）
@@ -183,8 +122,8 @@ scheduler_loop() {
         fi
 
         if [ "$in_schedule" = "0" ]; then
-            stop_frpc
-            echo "[$(date)] 调度器: 非运行时段 (${SCHEDULER_START}-${SCHEDULER_END}), 休眠 ${SLEEP_MAX}s" >> "$MODDIR/log/service.log"
+            frp_stop_all >/dev/null 2>&1
+            frp_log "调度器: 非运行时段 (${SCHEDULER_START}-${SCHEDULER_END}), 休眠 ${SLEEP_MAX}s"
             sleep "$SLEEP_MAX"
             continue
         fi
@@ -200,15 +139,15 @@ scheduler_loop() {
                 net_ok=true
             fi
             if ! $net_ok; then
-                stop_frpc
-                echo "[$(date)] 调度器: 网络不可用, 等待 ${CHECK_INTERVAL}s" >> "$MODDIR/log/service.log"
+                frp_stop_all >/dev/null 2>&1
+                frp_log "调度器: 网络不可用, 等待 ${CHECK_INTERVAL}s"
                 sleep "$CHECK_INTERVAL"
                 continue
             fi
         fi
 
-        # ── 启动 frpc（如未运行） ──
-        start_frpc
+        # ── 启动全部自启动实例（如未运行） ──
+        frp_start_all >/dev/null 2>&1
 
         # ── 等待下次检查（自愈由独立的 watchdog 处理） ──
         sleep "$CHECK_INTERVAL"
@@ -223,7 +162,7 @@ for i in 1 2 3 4 5 6 7 8; do
     sleep 2
 done
 
-start_frpc
+frp_start_all
 
 nohup scheduler_loop > /dev/null 2>&1 &
 nohup check_battery_and_stop > /dev/null 2>&1 &

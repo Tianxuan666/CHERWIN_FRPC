@@ -1,8 +1,8 @@
 id=CHERWIN_FRPC
-name=CHERWIN_FRPC 内网穿透客户端
-version=v1.2.2
-versionCode=122
-author=CHERWIN
+name=CHERWIN_FRPC 内网穿透客户端（多实例 Fork）
+version=v1.3.0
+versionCode=130
+author=CHERWIN (fork: Tianxuan666)
 description=加载中...
-updateJson=https://raw.githubusercontent.com/CHERWING/CHERWIN_FRPC/main/update.json
+updateJson=TODO_PRIVATE_REPO_URL/raw/main/update.json
 webUi=true

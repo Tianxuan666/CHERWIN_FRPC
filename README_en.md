@@ -1,80 +1,89 @@
 [中文](README.md) | [English](README_en.md)
 
-# CHERWIN FRPC
+# CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1)
 
-> High-Performance FRP Reverse Proxy Client (KernelSU / Magisk Edition)
+> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.3.0 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
 
-CHERWIN FRPC is an intranet penetration module built for the Android Root environment (KernelSU & Magisk). It integrates the latest FRPC core (v0.69.1) and comes with a management panel powered by KernelSU's native WebView API, allowing you to deploy network services on your phone at lightning speed.
+What this fork adds on top of the original Shell daemon + single-file KernelSU WebUI:
+
+- **Core upgrade**: bundles official **frp v0.72.1** prebuilt `android_arm64` binaries (`bin/frpc` + `bin/frps`, sha256 verified against upstream checksums). No frp rebuild needed; `scripts/fetch-frp.sh` reproduces the replacement.
+- **frps support**: ships `bin/frps` and `conf/frps/<name>.toml`; frps server and frpc clients run side by side as independent processes.
+- **Multi-tunnel / multi-instance**: multiple tunnels to one server = multiple `[[proxies]]` in one frpc config; different servers or local frps = separate `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` instances managed by `lib/frpctl.sh` (per-instance PID `run/<type>-<name>.pid`, log `log/<type>-<name>.log`, unique listen ports).
+- **Multi-instance WebUI**: instance dropdown, create frpc/frps instance (auto-assigned non-conflicting ports), autostart checkbox, per-instance start/stop/restart/logs/config editing with `verify` before save.
+
+> ⚠️ Not pushed to a private repo yet: `updateJson` in `module.prop` and `zipUrl` / `changelog` in `update.json` are explicit **`TODO_PRIVATE_REPO_URL` placeholders**.
 
 ## Key Features
 
-- **Minimalist Deployment**: Flash with one click, auto-starts daemon on boot
-- **KernelSU Native Management Panel**: Uses `ksu.exec()` API to execute shell commands directly — no HTTP server needed, open via the "WebUI" button in the module manager
-- **Real-time Monitoring**: FRP process status & PID, server connection status, per-proxy tunnel connectivity, uptime and memory usage
-- **Hot-Reload Config**: Edit `frpc.toml` in the panel, save via base64 encoding, auto-restart with one click
-- **Config Preservation**: On update, config is automatically backed up to `/data/local/tmp/` and restored — never lose your settings again
-- **First-Install Friendly**: Automatically loads `frpc.toml.template` when no config exists, just save to generate
-- **Built-in Config Guide**: Complete configuration manual embedded in the panel (basic config, proxy templates, Store persistence, FAQ)
-- **Low Battery Protection**: Auto-stops frpc when battery is below 20% and not charging
-- **Store Persistence**: Full support for FRP v0.52+ store feature, prevents disconnection after reboot
+- Multi-instance frpc/frps: `conf/frpc/<name>.toml` + `conf/frps/<name>.toml`; autostart controlled by `conf/autostart.conf` (`frpc|<name>` / `frps|<name>` per line, default all if missing)
+- KernelSU native WebUI via `ksu.exec()`
+- Real-time process/PID, server connection, proxy status, uptime, memory
+- Hot reload: edit current instance config in WebUI → base64 save → `frpc/frps verify` → restart that instance
+- Config preservation: `/data/local/tmp/.cherwin_frpc_backup/conf` (full dir: frpc/, frps/, autostart.conf), legacy `.frpc_config_backup` compatible
+- Automatic legacy migration: v1.2.x `conf/frpc.toml` → `conf/frpc/default.toml`; invalid non-UTF-8 legacy config rebuilt from template
+- Built-in config guide; Store persistence (FRP v0.52+)
+- Battery protection / fault restart / scheduler / network guard unchanged from original (see Deferred items)
 
-## Installation & Usage
+## Install & Usage
 
-### 1. Flash the Module
-1. Download the latest `CHERWIN_FRPC_magisk_module.zip` release
-2. Open **KernelSU** or **Magisk** manager
-3. Go to "Modules" page, click "Install from storage", select the downloaded ZIP
-4. **Reboot** your device after installation
+1. Download `CHERWIN_FRPC_magisk_module.zip` and flash via KernelSU/Magisk → Modules → Install from storage; reboot.
+2. Open the module's WebUI (`<>`) inside KernelSU.
+3. Default instance `conf/frpc/default.toml` autostarts; local frps `conf/frps/local.toml` exists but is not autostarted. Toggle "开机自启" in WebUI for the selected instance, or start it manually.
+4. New instances: enter a name at the top of the WebUI and click `+ frpc` / `+ frps` (same as `frpctl.sh create <type> <name>`).
 
-### 2. Access the Management Panel
-In the KernelSU module list, find `CHERWIN FRPC` and click the **WebUI icon (`<>`)** on the right side. The panel will open in KernelSU's built-in WebView.
+## Directory Layout
 
-> Note: The panel must be opened from within the KernelSU module manager (requires `ksu.exec()` API). External browser access is not supported.
+```
+/data/adb/modules/CHERWIN_FRPC/
+├── bin/{frpc,frps}                  # official frp v0.72.1 android_arm64 (/system/bin/linker64)
+├── conf/frpc/<name>.toml            # frpc instances (default: default.toml)
+├── conf/frps/<name>.toml            # frps instances (default: local.toml, not autostarted)
+├── conf/autostart.conf              # "frpc|<name>" / "frps|<name>" per line
+├── conf/settings.conf               # global daemon settings (unchanged)
+├── conf/templates/{frpc,frps}.toml  # base templates for new instances
+├── conf/samples/*.toml              # reference samples
+├── lib/frpctl.sh                    # list/status/start/stop/restart/create
+├── run/<type>-<name>.pid
+├── log/<type>-<name>.log, log/service.log
+└── webroot/index.html               # multi-instance WebUI
+```
 
-### 3. First-Time Setup
-After first install, open the WebUI, go to the "Config" tab, update `serverAddr` and `auth.token` with your FRP server details, and click "Save" to auto-restart.
+## Scripts
 
-## Panel Features
+```sh
+sh /data/adb/modules/CHERWIN_FRPC/start.sh                 # all autostart instances
+sh /data/adb/modules/CHERWIN_FRPC/start.sh frpc default    # specific instance
+sh /data/adb/modules/CHERWIN_FRPC/restart.sh frpc-default  # id form
+sh /data/adb/modules/CHERWIN_FRPC/lib/frpctl.sh status
+sh /data/adb/modules/CHERWIN_FRPC/lib/frpctl.sh create frpc serverb
+```
 
-### Status
-Real-time FRP status — process health (green pulsing indicator), server connection, proxy tunnel states, uptime and memory usage
+## TOML migration v0.69.1 → v0.72.1
 
-### Config
-Edit `frpc.toml` online, save to auto-restart frpc. On first install, the template is loaded automatically. The config tab also includes a complete configuration guide.
-
-### Logs
-View frpc runtime logs and service daemon logs, with one-click clear
+- Schema diff of upstream `pkg/config/v1`: no renames or removals; only additions: `metricsServer.*` (frpc + frps) and `transport.tls.useSystemCa` (frpc).
+- `/healthz`, `/metrics`, pprof on `webServer` and `enablePrometheus` are deprecated since v0.72.0 but still work until v0.80.0; migrate to `[metricsServer]` (included in template).
+- frpc rejects duplicate proxy/visitor names since v0.70.0; v0.72.1 fixes tcpmux `httpPassword` ignored when `httpUser` is empty, xtcp visitor `allowUsers` enforcement, etc.
+- Existing v0.69.1 TOML parses unchanged on v0.72.1. The original shipped `conf/frpc.toml` was non-UTF-8 (v0.72.1 rejects it with `invalid UTF-8 character in comment`); this fork replaces it with a clean UTF-8 template and auto-validates/rebuilds during migration.
+- Mixed versions stay compatible unless `transport.wireProtocol = "v2"` is explicitly enabled (then upgrade both sides).
 
 ## Config Preservation
 
-Starting from v1.2.0, the module automatically backs up your config to `/data/local/tmp/.frpc_config_backup` (outside the module directory):
+- WebUI save / successful frpc login → background backup of all instance configs to `/data/local/tmp/.cherwin_frpc_backup/conf`.
+- `service.sh` and `customize.sh` restore the directory backup; legacy `.frpc_config_backup` is migrated once to `conf/frpc/default.toml`.
 
-- **At boot**: After service.sh starts frpc and it successfully connects to the server
-- **On WebUI save**: After clicking "Save", once frpc reconnects successfully
-- **On toggle**: After starting via the lightning icon, once connection succeeds
+## Deferred Items (unchanged from original)
 
-When flashing a new version, the installer restores config from backup. service.sh also performs a fallback recovery at boot to ensure your config is never lost.
-
-## FAQ
-
-**Q: The panel shows "Please open from KernelSU module manager"?**
-A: The management panel relies on KernelSU's `ksu.exec()` API. Please open it by clicking the "WebUI" button in the module list, not from an external browser.
-
-**Q: How to manually start/stop frpc?**
-A: Click the **lightning icon (⚡)** on the module in KernelSU's module list to toggle start/stop, or use the Start/Stop buttons in the management panel.
-
-**Q: What if I lose my config after updating?**
-A: This won't happen with v1.2.0+. If upgrading from an older version, you'll need to re-edit your config once after the first flash. Subsequent updates will preserve it automatically.
+- `BATTERY_PROTECT`: stop instances when battery is low and not charging.
+- `FAULT_RESTART`: log-heuristic watchdog (last 3 log lines error without success → restart frpc).
+- Default `webServer` exposure for frpc (`0.0.0.0:7400`, `admin/admin`) is untouched; only new instances get non-conflicting `webServer.port` values.
 
 ## Changelog
 
-- **v1.2.2** — Independent start/stop/restart scripts, loginFailExit fix, port release fix, instant watchdog restart, proxy status fix, WebUI settings page, scheduler, network guard, battery saver
-- **v1.2.1** — Added uninstall.sh, scheduler, network check, self-heal, accurate proxy status, WebUI settings page, auto-toggle start/stop button
-- **v1.2.0** — Config preservation mechanism, auto-recovery at boot, first-install template loading, multi-fallback memory reading, multiple bug fixes
-- **v1.1.0** — WebUI rewritten: uses `ksu.exec()` API, iOS-style UI, built-in config guide, base64 config saving
-- **v1.0.0** — Initial release: FRPC core v0.69.1, WebUI control panel, Store persistence support
+- **v1.3.0 (fork)** — frp core v0.72.1 (frpc + frps); multi-instance layout; `lib/frpctl.sh`; multi-instance service/start/stop/restart/action/customize/uninstall; multi-instance WebUI; directory backup + legacy migration
+- **v1.2.2** — original release (see README.md)
 
 ## License
 
-- Build scripts and management panel originally developed by **CHERWIN**
-- Core binary [frpc](https://github.com/fatedier/frp) belongs to original author fatedier, licensed under Apache-2.0
+- Original module scripts & WebUI by **CHERWIN** ([CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC), Apache-2.0, LICENSE retained).
+- Core binaries [frpc / frps](https://github.com/fatedier/frp) by fatedier, Apache-2.0.
+- Multi-instance model inspired by [AceDroidX/frp-Android](https://github.com/AceDroidX/frp-Android).

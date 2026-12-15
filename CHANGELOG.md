@@ -1,5 +1,41 @@
 # 更新日志 (Changelog)
 
+## v1.3.0 (Fork)
+🔄 核心升级：frp v0.69.1 → v0.72.1（官方 android_arm64 预编译包，bin/frpc 覆盖 + 新增 bin/frps，sha256 对齐官方 checksums，无需重编 frp 本体）
+
+**frps 支持 + 多实例**
+* 新增 `lib/frpctl.sh`：统一管理 frpc/frps 多实例（list/status/autostart/start/stop/restart/create），实例 id = `<type>-<name>`
+* 目录模型：`conf/frpc/<name>.toml`、`conf/frps/<name>.toml`、`conf/autostart.conf`（每行 `frpc|<name>` / `frps|<name>`）
+* PID/日志按实例隔离：`run/<type>-<name>.pid`、`log/<type>-<name>.log`；停止时按实例配置的 `webServer.port` / `bindPort` 等待端口释放（不再写死 7400）
+* `frpctl.sh create <frpc|frps> <name>` 从 `conf/templates/` 新建实例并自动分配不冲突端口
+* 同一 server 多隧道 = 单个 frpc 配置多个 `[[proxies]]`；不同 server 或本机 frps = 独立实例
+
+**脚本改造**
+* `service.sh`：开机恢复 `/data/local/tmp/.cherwin_frpc_backup/conf` + 旧布局迁移/配置校验；调度器、网络守卫、看门狗、低电量保护改为按自启动实例遍历；frpc 登录成功后后台备份整目录配置
+* `start.sh` / `stop.sh` / `restart.sh`：支持无参（全部自启实例）、`<frpc|frps> <name>`、`<type>-<name>`
+* `action.sh`：任一自启动实例运行 → 全部停止，否则全部启动
+* `customize.sh`：恢复新布局整目录备份与旧版 `.frpc_config_backup`（单文件迁移到 `conf/frpc/default.toml`），配置校验失败自动用模板重建；权限覆盖 `lib/`、`bin/frps`
+* `uninstall.sh`：遍历 `run/*.pid` 停止全部实例，清理新/旧备份与日志
+
+**WebUI 多实例**
+* 顶部实例下拉（`[frpc]` / `[frps]`）+ 开机自启勾选 + 新建 frpc/frps 入口
+* 状态/服务端连接/代理通道/运行时间/内存/日志/配置编辑全部跟随当前实例；frps 实例隐藏代理通道并调整服务端文案
+* 配置保存前调用 `bin/frpc|frps verify` 校验，不通过不覆盖；Dashboard 按钮按当前实例 `webServer.port` 打开
+* 日志标签改为「实例日志」+「服务日志」
+
+**配置修复 / 迁移**
+* 原包 `conf/frpc.toml` 非 UTF-8（v0.72.1 解析报 `invalid UTF-8 character in comment`）→ 替换为干净 UTF-8 的 `conf/frpc/default.toml`
+* v1.2.x `conf/frpc.toml` 自动迁移到 `conf/frpc/default.toml`，旧文件归档至 `conf/legacy/`
+* 备份升级为整目录 `/data/local/tmp/.cherwin_frpc_backup/conf`（frpc/、frps/、autostart.conf），兼容旧单文件备份
+
+**元信息**
+* `module.prop`：v1.3.0 / versionCode 130；`update.json` 版本 v1.3.0（`zipUrl` 等为 `TODO_PRIVATE_REPO_URL` 占位待私有仓库确认）
+* 新增 `scripts/fetch-frp.sh`（下载官方 frp android_arm64 并校验 sha256 后安装）
+* 保留 LICENSE（Apache-2.0）与 CHERWIN / fatedier 署名
+
+**暂缓项（未改动）**
+* `BATTERY_PROTECT` 低电量停止逻辑、`FAULT_RESTART` 日志启发式看门狗、`webServer` 默认 `0.0.0.0:7400 admin/admin` 暴露面
+
 ## v1.2.2
 🔧 连接稳定性全面修复（核心更新）
 彻底解决 frpc 连接异常后无法自动恢复的问题，从 frpc 自身行为和外部监控双重保障。
