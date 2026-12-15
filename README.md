@@ -11,7 +11,8 @@
 - **多隧道 / 多实例**：同一 server 多隧道 = 单个 frpc 配置写多个 `[[proxies]]`；不同 server 或本机 frps = 各自独立的 `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` 实例，统一由 `lib/frpctl.sh` 管理（独立 PID `run/<type>-<name>.pid`、独立日志 `log/<type>-<name>.log`、独立端口）。
 - **WebUI 多实例面板**：实例下拉切换、新建 frpc/frps 实例（自动分配不冲突端口）、开机自启勾选、逐实例启停/重启/日志/配置编辑（保存前 `verify` 校验）。
 
-> ⚠️ 本 Fork 尚未推送到目标私有仓库：`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 当前为 **`TODO_PRIVATE_REPO_URL` 占位符（待补）**，推送后统一替换。
+> 仓库：<https://github.com/Tianxuan666/CHERWIN_FRPC>（私有，默认分支 `main`）。`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 已填该仓库地址（`https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/...` 与 `https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.3.0/...`）。
+> ⚠️ 私有仓库的 `raw.githubusercontent.com` 直链与 Release 资产在无 GitHub token 时外部无法访问（返回 404/需鉴权）；模块内更新器或外部访问需改用带 token 的方式，或把本仓库公开。
 
 ## 核心特性
 

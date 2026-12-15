@@ -4,5 +4,5 @@ version=v1.3.0
 versionCode=130
 author=CHERWIN (fork: Tianxuan666)
 description=加载中...
-updateJson=TODO_PRIVATE_REPO_URL/raw/main/update.json
+updateJson=https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/update.json
 webUi=true

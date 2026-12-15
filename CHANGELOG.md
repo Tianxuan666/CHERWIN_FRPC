@@ -29,7 +29,7 @@
 * 备份升级为整目录 `/data/local/tmp/.cherwin_frpc_backup/conf`（frpc/、frps/、autostart.conf），兼容旧单文件备份
 
 **元信息**
-* `module.prop`：v1.3.0 / versionCode 130；`update.json` 版本 v1.3.0（`zipUrl` 等为 `TODO_PRIVATE_REPO_URL` 占位待私有仓库确认）
+* `module.prop`：v1.3.0 / versionCode 130，`updateJson` 指向 `https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/update.json`；`update.json` 版本 v1.3.0（`zipUrl`/`changelog` 指向私有仓库 Tianxuan666/CHERWIN_FRPC；私有仓库 raw/Release 资产需 token 才能访问）
 * 新增 `scripts/fetch-frp.sh`（下载官方 frp android_arm64 并校验 sha256 后安装）
 * 保留 LICENSE（Apache-2.0）与 CHERWIN / fatedier 署名
 

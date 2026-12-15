@@ -1,6 +1,6 @@
 {
   "version": "v1.3.0",
   "versionCode": 130,
-  "zipUrl": "TODO_PRIVATE_REPO_URL/releases/download/v1.3.0/CHERWIN_FRPC_magisk_module.zip",
-  "changelog": "TODO_PRIVATE_REPO_URL/raw/main/CHANGELOG.md"
+  "zipUrl": "https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.3.0/CHERWIN_FRPC_magisk_module.zip",
+  "changelog": "https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/CHANGELOG.md"
 }

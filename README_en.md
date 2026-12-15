@@ -11,7 +11,8 @@ What this fork adds on top of the original Shell daemon + single-file KernelSU W
 - **Multi-tunnel / multi-instance**: multiple tunnels to one server = multiple `[[proxies]]` in one frpc config; different servers or local frps = separate `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` instances managed by `lib/frpctl.sh` (per-instance PID `run/<type>-<name>.pid`, log `log/<type>-<name>.log`, unique listen ports).
 - **Multi-instance WebUI**: instance dropdown, create frpc/frps instance (auto-assigned non-conflicting ports), autostart checkbox, per-instance start/stop/restart/logs/config editing with `verify` before save.
 
-> ⚠️ Not pushed to a private repo yet: `updateJson` in `module.prop` and `zipUrl` / `changelog` in `update.json` are explicit **`TODO_PRIVATE_REPO_URL` placeholders**.
+> Repo: <https://github.com/Tianxuan666/CHERWIN_FRPC> (private, default branch `main`). `updateJson` in `module.prop` and `zipUrl` / `changelog` in `update.json` point to this repo.
+> ⚠️ Because the repo is private, `raw.githubusercontent.com` URLs and Release assets are not accessible without a GitHub token (404/auth required); use token-authenticated access or make the repo public if external updaters must reach them.
 
 ## Key Features
 
