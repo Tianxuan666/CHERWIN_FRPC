@@ -1,5 +1,14 @@
 # 更新日志 (Changelog)
 
+## v1.4.1
+🐛 修复 KernelSU WebUI 下接口全部 404（保存 MCP 配置 / 创建实例等）
+
+* **根因**：`webroot/index.html` 的 `IS_HTTP` 只按 `location.protocol` 判断。KernelSU/ReSukiSU 管理器的模块 WebUI 页面地址是 `https://mui.kernelsu.org/index.html` 并注入 `window.ksu`，导致同时满足「有 ksu.exec 桥」和「http(s) 协议」；v1.4.0 优先走进 HTTP 分支，前端对 `/api/snapshot`、`/api/mcp`、`/api/create` 等发 fetch，实际请求打到 `mui.kernelsu.org`（WebViewAssetLoader）返回 404，`ksu.exec` 完全未被调用。
+* **修复**：`IS_HTTP = !It && /^https?:/.test(location.protocol)` —— 只要检测到 `ksu.exec` / `ap.exec` 桥就优先走 KernelSU 桥（原有 `frpctl.sh` / `server/cli.js` 路径）；只有无桥的本机浏览器（Node 版 WebUI `http://127.0.0.1:8789/`）才走 HTTP `/api/*`。
+* **顺带**：页面顶部副标题版本号仍残留 v1.3.2 → 同步 v1.4.1；`SERVER_VERSION` / 关于页 / 页脚统一 v1.4.1；`versionCode=141`。
+* 验证：KSU 模式（`https://mui.kernelsu.org` + `window.ksu` 桩）回归测试：保存 MCP 配置走 `server/cli.js mcp-set`、创建实例走 `frpctl.sh create`，全程 0 次 `/api` fetch；HTTP 模式与 K40 真机回归通过。
+* **顺带修复**：`lib/frpctl.sh` `frp_stop` 端口等待把 `$_hex` 误写成 `$hex`（空模式 `:` 恒匹配），导致每次 stop/restart 无条件空等约 5s；已改为 `:$_hex`，stop 耗时恢复正常。
+
 ## v1.4.0
 🤖 内嵌 MCP 服务器（Streamable HTTP）+ Node WebUI 后端
 

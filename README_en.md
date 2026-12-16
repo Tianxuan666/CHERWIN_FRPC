@@ -2,7 +2,7 @@
 
 # CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1 / embedded MCP)
 
-> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.4.0 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
+> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.4.1 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
 
 What this fork adds on top of the original Shell daemon + single-file KernelSU WebUI:
 
@@ -83,6 +83,8 @@ sh /data/adb/modules/CHERWIN_FRPC/lib/frpctl.sh create frpc serverb
 
 ## Changelog
 
+- **v1.4.1** — fix all `/api/*` 404s inside KernelSU WebUI (`IS_HTTP` only checked protocol, so the KSU WebView URL `https://mui.kernelsu.org` was misdetected as HTTP mode and bypassed `ksu.exec`; now the `ksu.exec`/`ap.exec` bridge takes precedence); also fix `frpctl.sh stop` port-wait typo (`$hex`→`$_hex`, avoiding a blind 5s wait); version unified to v1.4.1
+- **v1.4.0** — embedded MCP server (Streamable HTTP `POST /mcp`, mandatory Bearer token, 12 whitelisted tools, secret redaction, traversal guards, rate limit); Node WebUI backend `server/controlService.js`; bundled Node.js 24.24.0 aarch64 runtime; Settings MCP card and tool whitelist
 - **v1.3.2** — custom dropdown for log target (grouped, state tag, check mark; replaces native radio popup); rename instance by clicking config title (confirm modal, live filename preview; running instance is stopped first and a restart hint shown); Chinese instance names allowed (CJK/letters/digits/-/_, ≤32 chars); `frpctl.sh rename` + `frp_valid_name`; shared modal; About card in Settings; remembered log selection
 - **v1.3.1** — fix K40 field-test issues: real proxy/visitor status from frp logs (no longer stuck offline); no status text flicker; single `snapshot` call per poll, 5s polling paused when hidden, smaller log tail (fast WebUI); grouped frpc/frps cards
 - **v1.3.0 (fork)** — frp core v0.72.1 (frpc + frps); multi-instance layout; `lib/frpctl.sh`; multi-instance service/start/stop/restart/action/customize/uninstall; multi-instance WebUI; directory backup + legacy migration

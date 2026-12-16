@@ -454,7 +454,7 @@ function doAction(cmd, type, name) {
   const conf = confPath(type, name);
   if (!fs.existsSync(conf)) throw new ControlError('instance not found: ' + type + '/' + name, 'ENOENT');
   if (cmd === 'reload') return reloadInstance(type, name);
-  const r = runFrpctl([cmd, type, name], 25000);
+  const r = runFrpctl([cmd, type, name], 45000);
   const out = redactSecretsInText((r.stdout || '').trim());
   if (r.code !== 0) {
     throw new ControlError(cmd + ' failed: ' + redactSecretsInText((r.stderr || r.stdout || '').trim()), 'EACTION');
@@ -966,7 +966,7 @@ function getAbout() {
     module: moduleVersion,
     frpc: ver('frpc'),
     frps: ver('frps'),
-    ui: 'v1.4.0',
+    ui: 'v1.4.1',
     mcp: (() => {
       const m = readMcpConfig();
       return { enabled: m.enabled, bind: m.bind, port: m.port, toolsCount: m.tools.length };

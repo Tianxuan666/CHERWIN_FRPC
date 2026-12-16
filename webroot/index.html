@@ -125,7 +125,7 @@ textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; bor
 <div id="toast-wrap" class="toast-wrap"></div>
 
 <div class="header-title">CHERWIN FRPC</div>
-<div class="header-sub">模块 v1.3.2 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
+<div class="header-sub">模块 v1.4.1 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
 
 <div class="tab-bar">
     <button class="tab-btn active" data-tab="status">实例</button>
@@ -579,7 +579,7 @@ localPath = "/sdcard"</pre>
         <div class="about-row"><span>模块版本</span><b id="about-module">-</b></div>
         <div class="about-row"><span>frpc 核心</span><b id="about-frpc">-</b></div>
         <div class="about-row"><span>frps 核心</span><b id="about-frps">-</b></div>
-        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.4.0</b></div>
+        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.4.1</b></div>
         <div class="about-row"><span>配置目录</span><b>/data/adb/modules/CHERWIN_FRPC/conf</b></div>
     </div>
 </div>
@@ -624,7 +624,10 @@ var It = null;
     } catch(e) {}
 })();
 
-var IS_HTTP = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol));
+/* 双模式判定：只要存在 KernelSU/Magisk JS 桥（ksu.exec / ap.exec）就必须走宿主桥。
+   KernelSU WebUI 的页面 URL 是 https://mui.kernelsu.org/...，若只看协议会把 KSU WebView 误判为 HTTP 模式，
+   导致 fetch('/api/...') 打到 mui.kernelsu.org 返回 404（v1.4.0 回归，v1.4.1 修复）。 */
+var IS_HTTP = !It && (typeof location !== 'undefined' && /^https?:$/.test(location.protocol));
 var MODDIR = "/data/adb/modules/CHERWIN_FRPC";
 var FRPCTL = MODDIR + "/lib/frpctl.sh";
 var SRV_LOG = MODDIR + "/log/service.log";
@@ -635,7 +638,7 @@ var CLI_JS = MODDIR + "/server/cli.js";
 
 var POLL_MS = 5000;
 var LOG_LINES = 80;
-var UI_VERSION = 'v1.4.0';
+var UI_VERSION = 'v1.4.1';
 
 var _marker = 0;
 function $(id){ return document.getElementById(id); }
@@ -1546,7 +1549,7 @@ init();
 })();
 </script>
 <div style="text-align:center;padding:16px 0 8px;font-size:11px;color:#8e8e93;line-height:1.6;">
-    CHERWIN FRPC 多实例 Fork v1.4.0 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
+    CHERWIN FRPC 多实例 Fork v1.4.1 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
     原版仓库：<a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>
 </div>
 </body>

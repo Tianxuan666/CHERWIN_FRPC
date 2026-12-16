@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const svc = require('./controlService');
 
 const SERVER_NAME = 'cherwin-frpc';
-const SERVER_VERSION = '1.4.0';
+const SERVER_VERSION = '1.4.1';
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const TYPE_SCHEMA = { type: 'string', enum: ['frpc', 'frps'], description: '实例类型：frpc 或 frps' };

@@ -427,7 +427,7 @@ frp_stop() {
         _hex=$(printf "%04X" "$_port")
         _i=0
         while [ "$_i" -lt 5 ]; do
-            grep -q ":$hex" /proc/net/tcp /proc/net/tcp6 2>/dev/null || break
+            grep -q ":$_hex" /proc/net/tcp /proc/net/tcp6 2>/dev/null || break
             sleep 1
             _i=$((_i + 1))
         done
