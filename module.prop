@@ -1,7 +1,7 @@
 id=CHERWIN_FRPC
 name=CHERWIN_FRPC 内网穿透客户端（多实例 Fork）
-version=v1.3.1
-versionCode=131
+version=v1.3.2
+versionCode=132
 author=CHERWIN (fork: Tianxuan666)
 description=加载中...
 updateJson=https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/update.json

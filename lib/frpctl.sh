@@ -440,12 +440,30 @@ frp_restart() {
     frp_start "$1" "$2"
 }
 
+# 实例名校验：支持中文/字母/数字/-/_；≤32 字符（按字节上限 96）；拒绝空白、路径分隔符、引号、shell 元字符与点
+frp_valid_name() {
+    local _n _len
+    _n=$1
+    [ -n "$_n" ] || return 1
+    case "$_n" in
+        *[[:space:]]*) return 1 ;;
+        */*|*\\*|*\"*|*\'*|*\`*|*\$*|*'|'*|*'&'*|*';'*|*'<'*|*'>'*|*'*'*|*'?'*|*'~'*|*'!'*|*'@'*|*'#'*|*'%'*|*'^'*|*'{'*|*'}'*|*'('*|*')'*|*'['*|*']'*|*'.'*|*'='*|*','*|*':'*) return 1 ;;
+    esac
+    _len=$(printf '%s' "$_n" | wc -c 2>/dev/null | tr -dc '0-9')
+    [ -n "$_len" ] || _len=0
+    [ "$_len" -le 96 ] || return 1
+    return 0
+}
+
 frp_create() {
     local _t _n _conf _tpl _wp _bp _mp
     _t=$1
     _n=$2
     case "$_t" in frpc|frps) ;; *) echo "ERROR: type must be frpc or frps"; return 1 ;; esac
-    case "$_n" in ''|*[!a-zA-Z0-9_-]*) echo "ERROR: 实例名只允许字母/数字/-/_"; return 1 ;; esac
+    if ! frp_valid_name "$_n"; then
+        echo "ERROR: 实例名不合法（仅支持中文/字母/数字/-/_，≤32 字符，不能含空格或特殊符号）"
+        return 1
+    fi
     _conf=$(frp_conf_file "$_t" "$_n")
     if [ -f "$_conf" ]; then
         echo "ERROR: 实例已存在: $_conf"
@@ -471,6 +489,56 @@ frp_create() {
     fi
     frp_log "Created instance $_t/$_n ($_conf)"
     echo "$_t-$_n"
+    return 0
+}
+
+# 重命名实例：frp_rename <frpc|frps> <old> <new>
+# - 配置文件 conf/<type>/<name>.toml 重命名（实例名 = 文件名；TOML 内部的 [[proxies]]/[[visitors]] 名称是远端隧道名，不动）
+# - autostart.conf 对应行同步；log/<type>-<name>.log 跟随重命名
+# - 如实例正在运行：先停止，改名完成后不自动启动（返回 RENAMED_RUNNING，由调用方提示重启）
+# - 输出：成功 "OK|was_running(0/1)|<new-id>"；失败 "ERROR: ..."
+frp_rename() {
+    local _t _old _new _oldconf _newconf _oldid _newid _was_running=0 _lf_old _lf_new _pf_old _pf_new
+    _t=$1; _old=$2; _new=$3
+    case "$_t" in frpc|frps) ;; *) echo "ERROR: type must be frpc or frps"; return 1 ;; esac
+    frp_valid_name "$_old" || { echo "ERROR: 旧实例名非法"; return 1; }
+    if ! frp_valid_name "$_new"; then
+        echo "ERROR: 新名称不合法（仅支持中文/字母/数字/-/_，≤32 字符，不能含空格或特殊符号）"
+        return 1
+    fi
+    _oldconf=$(frp_conf_file "$_t" "$_old")
+    _newconf=$(frp_conf_file "$_t" "$_new")
+    [ -f "$_oldconf" ] || { echo "ERROR: 实例不存在: $_old"; return 1; }
+    [ "$_old" = "$_new" ] && { echo "ERROR: 新旧名称相同"; return 1; }
+    [ -f "$_newconf" ] && { echo "ERROR: 目标名称已存在: $_new"; return 1; }
+
+    _oldid="$_t-$_old"; _newid="$_t-$_new"
+    if frp_is_running "$_oldid"; then
+        _was_running=1
+        frp_stop "$_t" "$_old" >/dev/null 2>&1
+    fi
+
+    if ! mv "$_oldconf" "$_newconf" 2>/dev/null; then
+        echo "ERROR: 重命名配置文件失败"
+        return 1
+    fi
+
+    # autostart.conf 同步替换该行
+    if [ -f "$AUTOSTART_FILE" ] && grep -qxF "$_t|$_old" "$AUTOSTART_FILE" 2>/dev/null; then
+        grep -vxF "$_t|$_old" "$AUTOSTART_FILE" > "$AUTOSTART_FILE.rename.tmp" 2>/dev/null
+        echo "$_t|$_new" >> "$AUTOSTART_FILE.rename.tmp"
+        mv "$AUTOSTART_FILE.rename.tmp" "$AUTOSTART_FILE"
+    fi
+
+    # 日志文件跟随重命名（保留历史）
+    _lf_old=$(frp_log_file "$_oldid"); _lf_new=$(frp_log_file "$_newid")
+    [ -f "$_lf_old" ] && mv "$_lf_old" "$_lf_new" 2>/dev/null
+    # 残留 PID 文件一并改名（一般 stop 已删）
+    _pf_old=$(frp_pid_file "$_oldid"); _pf_new=$(frp_pid_file "$_newid")
+    [ -f "$_pf_old" ] && mv "$_pf_old" "$_pf_new" 2>/dev/null
+
+    frp_log "Renamed instance $_t/$_old -> $_t/$_new (was_running=$_was_running)"
+    echo "OK|$_was_running|$_newid"
     return 0
 }
 
@@ -704,6 +772,13 @@ case "${0##*/}" in
                 fi
                 frp_create "$1" "$2"
                 ;;
+            rename)
+                if [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
+                    echo "usage: frpctl.sh rename <frpc|frps> <old> <new>"
+                    exit 2
+                fi
+                frp_rename "$1" "$2" "$3"
+                ;;
             update-desc)
                 frp_update_description
                 ;;
@@ -711,7 +786,7 @@ case "${0##*/}" in
                 frp_wait_login_and_backup "$1"
                 ;;
             *)
-                echo "usage: frpctl.sh {list|status|snapshot|autostart|start|stop|restart|start-all|stop-all|restart-all|create|update-desc} [type] [name]"
+                echo "usage: frpctl.sh {list|status|snapshot|autostart|start|stop|restart|start-all|stop-all|restart-all|create|rename|update-desc} [type] [name]"
                 exit 2
                 ;;
         esac

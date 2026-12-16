@@ -56,7 +56,40 @@ h2 { font-size:1.05rem; font-weight:700; margin-bottom:12px; color:#1c1c1e; }
 .btn:disabled { opacity:0.5; }
 textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; border-radius:8px; font-family:monospace; font-size:12px; resize:vertical; background:#fafafa; }
 #log-viewer { background:#1c1c1e; color:#ececec; padding:12px; border-radius:10px; font-family:monospace; font-size:11px; line-height:1.6; white-space:pre-wrap; word-break:break-all; height:300px; overflow-y:auto; }
-#log-target { flex:1; padding:8px; border:1px solid #e5e5ea; border-radius:8px; font-size:13px; background:#fff; }
+/* v1.3.2: 自定义下拉 */
+.dd { position:relative; flex:1; min-width:0; }
+.dd-btn { width:100%; display:flex; align-items:center; gap:8px; padding:9px 11px; border:1px solid #e5e5ea; background:#fff; border-radius:10px; font-size:13px; font-weight:600; color:#1c1c1e; cursor:pointer; text-align:left; }
+.dd-btn .dd-dot { width:8px; height:8px; border-radius:50%; background:#34c759; flex-shrink:0; }
+.dd-btn .dd-dot.off { background:#c7c7cc; }
+.dd-btn .dd-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dd-btn .dd-caret { color:#8e8e93; font-size:11px; transition:transform .2s; }
+.dd.open .dd-btn { border-color:#007aff; box-shadow:0 0 0 3px rgba(0,122,255,.12); }
+.dd.open .dd-caret { transform:rotate(180deg); }
+.dd-panel { display:none; position:absolute; left:0; right:0; top:calc(100% + 6px); background:#fff; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:4px; z-index:60; max-height:300px; overflow-y:auto; }
+.dd.open .dd-panel { display:block; }
+.dd-group { font-size:10px; font-weight:700; color:#8e8e93; letter-spacing:.5px; padding:8px 10px 4px; }
+.dd-item { display:flex; align-items:center; gap:8px; padding:10px; border-radius:8px; font-size:13px; cursor:pointer; }
+.dd-item:hover, .dd-item:active { background:#f2f2f7; }
+.dd-item.sel { background:#eef5ff; color:#007aff; font-weight:700; }
+.dd-item .dd-tag { font-size:10px; font-weight:700; padding:1px 5px; border-radius:4px; background:#f2f2f7; color:#8e8e93; }
+.dd-item .dd-tag.running { background:#e3f9ea; color:#1d8b3f; }
+.dd-item .dd-label2 { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dd-item .dd-check { color:#007aff; font-weight:800; }
+/* v1.3.2: 弹窗 */
+.modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:24px; z-index:900; }
+.modal-card { width:100%; max-width:360px; background:#fff; border-radius:16px; padding:18px 16px 14px; box-shadow:0 18px 50px rgba(0,0,0,.28); }
+.modal-title { font-size:16px; font-weight:800; margin-bottom:10px; }
+.modal-note { font-size:12px; color:#6e6e73; line-height:1.6; margin-bottom:10px; word-break:break-all; }
+.modal-note code { background:#f2f2f7; border-radius:4px; padding:1px 4px; font-family:monospace; font-size:11px; }
+.modal-warn { font-size:12px; color:#b26a00; background:#fff4e0; border-radius:8px; padding:8px 10px; line-height:1.5; margin-bottom:10px; }
+.modal-input { width:100%; padding:10px 12px; border:1px solid #e5e5ea; border-radius:10px; font-size:15px; margin-bottom:6px; }
+.modal-input:focus { outline:none; border-color:#007aff; box-shadow:0 0 0 3px rgba(0,122,255,.12); }
+.modal-err { font-size:11px; color:#c0392b; min-height:16px; margin-bottom:4px; }
+.modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+.edit-hint { font-size:10px; font-weight:700; color:#007aff; background:#eef5ff; padding:2px 6px; border-radius:6px; margin-left:6px; white-space:nowrap; }
+.title-edit { cursor:pointer; display:inline-flex; align-items:center; gap:2px; }
+.about-row { display:flex; justify-content:space-between; gap:12px; font-size:12px; padding:6px 0; color:#3a3a3c; }
+.about-row b { color:#1c1c1e; font-weight:600; text-align:right; word-break:break-all; }
 .toast-wrap { position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:999; }
 .toast { background:rgba(0,0,0,0.8); color:#fff; padding:10px 20px; border-radius:10px; font-size:14px; margin-bottom:8px; animation:fadeIn 0.25s; }
 @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
@@ -92,7 +125,7 @@ textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; bor
 <div id="toast-wrap" class="toast-wrap"></div>
 
 <div class="header-title">CHERWIN FRPC</div>
-<div class="header-sub">模块 v1.3.1 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
+<div class="header-sub">模块 v1.3.2 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
 
 <div class="tab-bar">
     <button class="tab-btn active" data-tab="status">实例</button>
@@ -109,7 +142,7 @@ textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; bor
     <div class="card" style="padding:12px 14px;">
         <div style="font-size:11px;font-weight:700;color:#8e8e93;letter-spacing:.5px;margin-bottom:8px;">新建实例</div>
         <div style="display:flex;gap:6px;align-items:center;">
-            <input id="new-instance-name" placeholder="实例名（字母/数字/-/_）" style="flex:1;padding:8px;border:1px solid #e5e5ea;border-radius:8px;font-size:13px;">
+            <input id="new-instance-name" placeholder="实例名（支持中文/字母/数字/-/_）" style="flex:1;padding:8px;border:1px solid #e5e5ea;border-radius:8px;font-size:13px;">
             <button class="btn btn-secondary btn-sm" id="btn-new-frpc">+ frpc</button>
             <button class="btn btn-secondary btn-sm" id="btn-new-frps">+ frps</button>
         </div>
@@ -125,7 +158,7 @@ textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; bor
 <div id="tab-config" class="tab-content">
     <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h2 style="margin:0" id="config-title">配置</h2>
+            <h2 style="margin:0" id="config-title" class="title-edit" title="点击重命名实例">配置</h2>
             <button class="btn btn-primary" id="btn-save-config" style="flex:initial;padding:8px 16px;">保存</button>
         </div>
         <textarea id="config-editor" spellcheck="false">加载中...</textarea>
@@ -505,12 +538,39 @@ localPath = "/sdcard"</pre>
             </div>
         </div>
     </div>
+
+    <div class="card" id="card-about">
+        <h2>关于</h2>
+        <div class="about-row"><span>模块版本</span><b id="about-module">-</b></div>
+        <div class="about-row"><span>frpc 核心</span><b id="about-frpc">-</b></div>
+        <div class="about-row"><span>frps 核心</span><b id="about-frps">-</b></div>
+        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.3.2</b></div>
+        <div class="about-row"><span>配置目录</span><b>/data/adb/modules/CHERWIN_FRPC/conf</b></div>
+    </div>
+</div>
+
+<div id="modal-mask" class="modal-mask hidden" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-title" id="modal-title"></div>
+        <div id="modal-body"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="modal-cancel">取消</button>
+            <button type="button" class="btn btn-primary" id="modal-ok">确定</button>
+        </div>
+    </div>
 </div>
 
 <div id="tab-logs" class="tab-content">
     <div class="card">
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-            <select id="log-target"></select>
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
+            <div class="dd" id="log-dd">
+                <button type="button" class="dd-btn" id="log-dd-btn" aria-haspopup="listbox">
+                    <span class="dd-dot" id="log-dd-dot"></span>
+                    <span class="dd-label" id="log-dd-label">服务日志</span>
+                    <span class="dd-caret">▾</span>
+                </button>
+                <div class="dd-panel" id="log-dd-panel" role="listbox"></div>
+            </div>
             <button class="btn btn-secondary" id="btn-refresh-log" style="flex:initial;padding:8px 12px;">↻</button>
             <button class="btn btn-danger" id="btn-clear-log" style="flex:initial;padding:8px 12px;">清空</button>
         </div>
@@ -536,6 +596,7 @@ var AUTOSTART_FILE = MODDIR + "/conf/autostart.conf";
 
 var POLL_MS = 5000;
 var LOG_LINES = 80;
+var UI_VERSION = 'v1.3.2';
 
 var _marker = 0;
 function $(id){ return document.getElementById(id); }
@@ -550,6 +611,19 @@ function toast(msg){
     t.textContent = msg;
     $('toast-wrap').appendChild(t);
     setTimeout(function(){ t.remove(); }, 2600);
+}
+
+/* 单引号 shell 引用（实例名支持中文；名字校验已排除引号，仍做防御性转义） */
+function q(v){ return "'" + String(v === undefined || v === null ? '' : v).replace(/'/g, "'\\''") + "'"; }
+
+/* 实例名校验：中文/字母/数字/-/_，最长 32 字符；拒绝空白与 shell/路径特殊字符 */
+function nameError(name){
+    if (!name) return '请输入实例名称';
+    if (/[\s\/\\"'`$|;&<>*?~!@#%^{}\[\](),:=.]/.test(name)) return '名称仅支持中文/字母/数字/-/_，不能含空格或特殊符号';
+    var len = 0;
+    try { len = Array.from(name).length; } catch(e) { len = name.length; }
+    if (len > 32) return '名称最长 32 个字符';
+    return '';
 }
 
 function b64decode(b64){
@@ -621,7 +695,7 @@ function sh(cmd){
 
 var S = {
     list: [], raw: '', loaded: false, inflight: false, timer: null,
-    cur: null, tab: 'status', guideOpen: false
+    cur: null, curSince: 0, tab: 'status', guideOpen: false, logTarget: 'service'
 };
 
 var CONN_LABEL = { connected:'已连接', connecting:'连接中', error:'连接异常', unknown:'等待状态', stopped:'未运行', running:'运行中' };
@@ -752,10 +826,14 @@ function refreshState(){
         S.list = parseSnapshot(text);
         S.loaded = true;
         if (changed) renderInstances();
-        if (!S.cur || !findInst(S.cur.type, S.cur.name)) {
+        if (!S.cur || (!findInst(S.cur.type, S.cur.name) && (Date.now() - (S.curSince || 0)) > 8000)) {
             S.cur = S.list.length ? { type: S.list[0].type, name: S.list[0].name } : null;
         }
-        if (S.tab === 'logs') loadLog(false);
+        if (S.tab === 'logs') {
+            if (!logTargetExists(S.logTarget)) S.logTarget = 'service';
+            renderLogDropdown();
+            loadLog(false);
+        }
         scheduleNext(POLL_MS);
     });
 }
@@ -767,7 +845,7 @@ function switchTab(name){
     var tabs = document.querySelectorAll('.tab-content');
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('active', tabs[j].id === 'tab-' + name);
     if (name === 'config') loadConfig();
-    if (name === 'logs') { syncLogTarget(); loadLog(true); }
+    if (name === 'logs') { renderLogDropdown(); loadLog(true); }
     if (name === 'settings') loadSettings();
     if (name === 'status') refreshState();
 }
@@ -783,7 +861,7 @@ $('instances').addEventListener('click', function(ev){
     var act = btn.getAttribute('data-act');
 
     if (act === 'config') { S.cur = { type: type, name: name }; switchTab('config'); return; }
-    if (act === 'log') { S.cur = { type: type, name: name }; switchTab('logs'); return; }
+    if (act === 'log') { S.cur = { type: type, name: name }; S.logTarget = type + '-' + name; switchTab('logs'); return; }
     if (act === 'dashboard') {
         var inst = findInst(type, name);
         if (inst && inst.webport && inst.webport !== '0') window.open('http://127.0.0.1:' + inst.webport, '_blank');
@@ -792,7 +870,7 @@ $('instances').addEventListener('click', function(ev){
     var cmd = (act === 'start') ? 'start' : (act === 'stop' ? 'stop' : 'restart');
     btn.disabled = true;
     toast(cmd === 'start' ? '正在启动…' : (cmd === 'stop' ? '正在停止…' : '正在重启…'));
-    sh('sh "' + FRPCTL + '" ' + cmd + ' ' + type + ' ' + name).then(function(r){
+    sh('sh ' + q(FRPCTL) + ' ' + cmd + ' ' + q(type) + ' ' + q(name)).then(function(r){
         btn.disabled = false;
         toast(r.code === 0 ? '已完成' : '操作失败');
         setTimeout(refreshState, 500);
@@ -808,9 +886,9 @@ $('instances').addEventListener('change', function(ev){
     var on = t.checked;
     var cmd;
     if (on) {
-        cmd = 'grep -qxF "' + line + '" "' + AUTOSTART_FILE + '" 2>/dev/null || echo "' + line + '" >> "' + AUTOSTART_FILE + '"';
+        cmd = 'grep -qxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null || echo ' + q(line) + ' >> ' + q(AUTOSTART_FILE);
     } else {
-        cmd = 'grep -vxF "' + line + '" "' + AUTOSTART_FILE + '" 2>/dev/null > "' + AUTOSTART_FILE + '.tmp"; mv "' + AUTOSTART_FILE + '.tmp" "' + AUTOSTART_FILE + '"';
+        cmd = 'grep -vxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null > ' + q(AUTOSTART_FILE + '.tmp') + '; mv ' + q(AUTOSTART_FILE + '.tmp') + ' ' + q(AUTOSTART_FILE);
     }
     sh(cmd).then(function(){
         toast(on ? '已加入开机自启' : '已取消开机自启');
@@ -828,9 +906,10 @@ $('btn-stop-all').onclick = function(){
 };
 
 function createInstance(type){
-    var name = (($('new-instance-name').value) || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    if (!name) { toast('请输入实例名称（a-z 0-9 - _）'); return; }
-    sh('sh "' + FRPCTL + '" create ' + type + ' ' + name).then(function(r){
+    var name = (($('new-instance-name').value) || '').trim();
+    var err = nameError(name);
+    if (err) { toast(err); return; }
+    sh('sh ' + q(FRPCTL) + ' create ' + q(type) + ' ' + q(name)).then(function(r){
         if (r.code !== 0) {
             var lines = (r.out || '').split('\n').filter(Boolean);
             toast(lines.length ? lines[lines.length - 1] : '创建失败');
@@ -838,6 +917,7 @@ function createInstance(type){
         }
         $('new-instance-name').value = '';
         S.cur = { type: type, name: name };
+        S.curSince = Date.now();
         toast('已创建 ' + type + '/' + name + '.toml');
         refreshState();
         switchTab('config');
@@ -859,15 +939,15 @@ function loadConfig(){
         $('config-editor').value = '# 暂无实例，请先在「实例」页新建';
         return;
     }
-    $('config-title').textContent = S.cur.type + ' / ' + S.cur.name + '.toml';
+    $('config-title').innerHTML = esc(S.cur.type) + ' / ' + esc(S.cur.name) + '.toml <span class="edit-hint">✎ 重命名</span>';
     $('config-editor').value = '加载中...';
-    sh('cat "' + confPath() + '" 2>/dev/null | base64 || true').then(function(r){
+    sh('cat ' + q(confPath()) + ' 2>/dev/null | base64 || true').then(function(r){
         var txt = b64decode(r.out || '').trim();
         if (txt) {
             $('config-editor').value = txt;
             return;
         }
-        sh('cat "' + MODDIR + '/conf/templates/' + S.cur.type + '.toml" 2>/dev/null | base64 || true').then(function(r2){
+        sh('cat ' + q(MODDIR + '/conf/templates/' + S.cur.type + '.toml') + ' 2>/dev/null | base64 || true').then(function(r2){
             $('config-editor').value = b64decode(r2.out || '').trim() || '# 配置为空';
             hint.style.display = 'block';
         });
@@ -881,7 +961,7 @@ $('btn-save-config').onclick = function(){
     var b64 = b64encode($('config-editor').value);
     if (!b64) { toast('写入失败：编码错误'); return; }
     var bin = MODDIR + '/bin/' + S.cur.type;
-    var cmd = 'echo "' + b64 + '" | base64 -d > "' + tmp + '"; "' + bin + '" verify -c "' + tmp + '" 2>&1; echo "RC=$?"';
+    var cmd = 'echo ' + q(b64) + ' | base64 -d > ' + q(tmp) + '; ' + q(bin) + ' verify -c ' + q(tmp) + ' 2>&1; echo "RC=$?"';
     sh(cmd).then(function(r){
         var out = r.out || '';
         var m = out.match(/RC=(\d+)/);
@@ -889,10 +969,10 @@ $('btn-save-config').onclick = function(){
         if (rc !== '0') {
             var msg = out.split('\n').filter(function(l){ return l && l.indexOf('RC=') !== 0; }).pop() || '校验失败';
             toast('配置校验失败：' + msg);
-            sh('rm -f "' + tmp + '"');
+            sh('rm -f ' + q(tmp));
             return;
         }
-        sh('mv "' + tmp + '" "' + path + '" && sh "' + FRPCTL + '" restart ' + S.cur.type + ' ' + S.cur.name).then(function(r2){
+        sh('mv ' + q(tmp) + ' ' + q(path) + ' && sh ' + q(FRPCTL) + ' restart ' + q(S.cur.type) + ' ' + q(S.cur.name)).then(function(r2){
             $('config-template-hint').style.display = 'none';
             toast(r2.code === 0 ? '已保存并重启' : '已保存（重启失败）');
             setTimeout(refreshState, 500);
@@ -907,33 +987,77 @@ $('guide-toggle').onclick = function(){
     body.style.maxHeight = S.guideOpen ? (body.scrollHeight + 'px') : '0';
 };
 
-/* ---------- 日志页 ---------- */
-function syncLogTarget(){
-    var sel = $('log-target');
-    var keep = sel.value;
-    var html = '<option value="service">服务日志 · service.log</option>';
+/* ---------- 日志页（自定义下拉，无原生 select 弹窗） ---------- */
+function logOptions(){
+    var opts = [{v:'service', label:'服务日志', tag:'service.log', state:''}];
     S.list.forEach(function(i){
-        html += '<option value="' + esc(i.id) + '">' + esc(i.type + ' / ' + i.name) + (i.running ? '（运行中）' : '（已停止）') + '</option>';
+        opts.push({v:i.id, label:i.type + ' / ' + i.name, tag:i.type + '-' + i.name + '.log', state: i.running ? 'running' : 'stopped'});
     });
-    sel.innerHTML = html;
-    var want = keep || 'service';
-    if (S.cur) {
-        var curId = S.cur.type + '-' + S.cur.name;
-        for (var k = 0; k < sel.options.length; k++) {
-            if (sel.options[k].value === curId) { want = curId; break; }
-        }
+    return opts;
+}
+function instFromId(id){
+    var i = String(id || '').indexOf('-');
+    if (i < 0) return null;
+    return findInst(id.slice(0, i), id.slice(i + 1));
+}
+function logTargetExists(v){
+    return v === 'service' || !!instFromId(v);
+}
+function renderLogDropdown(){
+    var opts = logOptions();
+    var cur = null;
+    for (var i = 0; i < opts.length; i++) if (opts[i].v === S.logTarget) cur = opts[i];
+    if (!cur) { S.logTarget = 'service'; cur = opts[0]; }
+    $('log-dd-label').textContent = cur.label;
+    var dot = $('log-dd-dot');
+    dot.className = 'dd-dot' + ((S.logTarget === 'service' || cur.state === 'running') ? '' : ' off');
+    var html = '';
+    if (S.list.length) {
+        html += '<div class="dd-group">实例日志</div>';
+        opts.slice(1).forEach(function(o){
+            var sel = (o.v === S.logTarget);
+            html += '<div class="dd-item' + (sel ? ' sel' : '') + '" role="option" aria-selected="' + (sel ? 'true' : 'false') + '" data-v="' + esc(o.v) + '">'
+                + '<span class="dd-label2">' + esc(o.label) + '</span>'
+                + '<span class="dd-tag' + (o.state === 'running' ? ' running' : '') + '">' + (o.state === 'running' ? '运行中' : '已停止') + '</span>'
+                + (sel ? '<span class="dd-check">✓</span>' : '') + '</div>';
+        });
     }
-    var exists = false;
-    for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === want) exists = true;
-    sel.value = exists ? want : 'service';
+    var ssel = (S.logTarget === 'service');
+    html += '<div class="dd-group">守护日志</div>';
+    html += '<div class="dd-item' + (ssel ? ' sel' : '') + '" role="option" aria-selected="' + (ssel ? 'true' : 'false') + '" data-v="service">'
+        + '<span class="dd-label2">服务日志</span><span class="dd-tag">service.log</span>'
+        + (ssel ? '<span class="dd-check">✓</span>' : '') + '</div>';
+    $('log-dd-panel').innerHTML = html;
+}
+function closeLogDropdown(){ $('log-dd').classList.remove('open'); }
+$('log-dd-btn').onclick = function(ev){
+    ev.stopPropagation();
+    var dd = $('log-dd');
+    if (dd.classList.contains('open')) { closeLogDropdown(); return; }
+    renderLogDropdown();
+    dd.classList.add('open');
+};
+$('log-dd-panel').onclick = function(ev){
+    var item = ev.target && ev.target.closest ? ev.target.closest('.dd-item') : null;
+    if (!item) return;
+    S.logTarget = item.getAttribute('data-v');
+    closeLogDropdown();
+    renderLogDropdown();
+    loadLog(true);
+};
+document.addEventListener('click', function(ev){
+    var dd = $('log-dd');
+    if (dd && dd.classList.contains('open') && !dd.contains(ev.target)) closeLogDropdown();
+});
+
+function logPathFor(v){
+    return (v === 'service') ? SRV_LOG : (MODDIR + '/log/' + v + '.log');
 }
 
 function loadLog(scrollBottom){
-    var sel = $('log-target');
-    if (!sel.options.length) syncLogTarget();
-    var v = sel.value || 'service';
-    var path = (v === 'service') ? SRV_LOG : (MODDIR + '/log/' + v + '.log');
-    sh('tail -n ' + LOG_LINES + ' "' + path + '" 2>/dev/null').then(function(r){
+    if (!S.logTarget) S.logTarget = 'service';
+    var path = logPathFor(S.logTarget);
+    sh('tail -n ' + LOG_LINES + ' ' + q(path) + ' 2>/dev/null').then(function(r){
         var el = $('log-viewer');
         var text = r.out || '';
         if (!text.trim()) text = '暂无日志';
@@ -945,12 +1069,10 @@ function loadLog(scrollBottom){
     });
 }
 
-$('log-target').onchange = function(){ loadLog(true); };
 $('btn-refresh-log').onclick = function(){ loadLog(true); };
 $('btn-clear-log').onclick = function(){
-    var v = $('log-target').value || 'service';
-    var path = (v === 'service') ? SRV_LOG : (MODDIR + '/log/' + v + '.log');
-    sh(': > "' + path + '"').then(function(){ toast('日志已清空'); loadLog(true); });
+    var v = S.logTarget || 'service';
+    sh(': > ' + q(logPathFor(v))).then(function(){ toast('日志已清空'); loadLog(true); });
 };
 
 /* ---------- 设置页 ---------- */
@@ -971,6 +1093,21 @@ function loadSettings(){
         $('battery-protect').checked = map.BATTERY_PROTECT === '1';
         $('battery-level').value = map.BATTERY_LEVEL || '20';
     });
+    loadAbout();
+}
+
+function loadAbout(){
+    sh('head -n 8 ' + q(MODDIR + '/module.prop') + ' 2>/dev/null; echo ---; ' + q(MODDIR + '/bin/frpc') + ' -v 2>/dev/null; ' + q(MODDIR + '/bin/frps') + ' -v 2>/dev/null')
+    .then(function(r){
+        var parts = (r.out || '').split('\n---\n');
+        var mod = parts[0] || '';
+        var m = mod.match(/^version=(.+)$/m);
+        $('about-module').textContent = (m ? m[1].trim() : '-');
+        var vv = (parts[1] || '').trim().split('\n').filter(Boolean);
+        $('about-frpc').textContent = (vv[0] || '-').trim();
+        $('about-frps').textContent = (vv[1] || '-').trim();
+        $('about-ui').textContent = UI_VERSION;
+    });
 }
 
 $('btn-save-settings').onclick = function(){
@@ -989,6 +1126,93 @@ $('btn-save-settings').onclick = function(){
     sh('echo "' + b64 + '" | base64 -d > "' + MODDIR + '/conf/settings.conf"; cp "' + MODDIR + '/conf/settings.conf" "/data/local/tmp/.frpc_settings_backup" 2>/dev/null || true')
         .then(function(){ toast('模块设置已保存'); });
 };
+
+/* ---------- 弹窗 & 重命名 ---------- */
+var _modalOnOk = null;
+function openModal(title, html, okText, onOk){
+    $('modal-title').textContent = title;
+    $('modal-body').innerHTML = html;
+    $('modal-ok').textContent = okText || '确定';
+    $('modal-ok').disabled = false;
+    _modalOnOk = onOk;
+    $('modal-mask').classList.remove('hidden');
+}
+function closeModal(){
+    var mask = $('modal-mask');
+    if (!mask || mask.classList.contains('hidden')) return;
+    mask.classList.add('hidden');
+    _modalOnOk = null;
+    $('modal-body').innerHTML = '';
+}
+$('modal-cancel').onclick = function(){ closeModal(); };
+$('modal-mask').onclick = function(ev){ if (ev.target === $('modal-mask')) closeModal(); };
+$('modal-ok').onclick = function(){
+    if (!_modalOnOk) { closeModal(); return; }
+    var btn = this;
+    var res = _modalOnOk();
+    if (res === false) return;
+    if (res && typeof res.then === 'function') {
+        btn.disabled = true;
+        res.then(function(v){ btn.disabled = false; if (v !== false) closeModal(); }, function(){ btn.disabled = false; });
+    } else {
+        closeModal();
+    }
+};
+document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape') { closeLogDropdown(); closeModal(); }
+});
+
+function openRenameModal(){
+    if (!S.cur) { toast('请先选择实例'); return; }
+    var inst = findInst(S.cur.type, S.cur.name);
+    var running = !!(inst && inst.running);
+    var oldType = S.cur.type, oldName = S.cur.name, oldId = oldType + '-' + oldName;
+    var html = ''
+        + '<div class="modal-note">配置文件：<code>conf/' + esc(oldType) + '/<b id="rename-path-name">' + esc(oldName) + '</b>.toml</code></div>'
+        + '<input class="modal-input" id="rename-input" maxlength="32" value="' + esc(oldName) + '" spellcheck="false" autocomplete="off" placeholder="新名称（支持中文）">'
+        + '<div class="modal-err" id="rename-err"></div>'
+        + (running ? '<div class="modal-warn">该实例正在运行：确认后会先停止它，重命名完成后需要回到「实例」页重新点击启动。</div>' : '')
+        + '<div class="modal-note" style="margin-bottom:0;">仅重命名实例文件与自启项；配置内容（[[proxies]] / [[visitors]] 的 name 等）保持不变。</div>';
+    openModal('重命名实例', html, '确认重命名', function(){
+        var nn = ($('rename-input').value || '').trim();
+        var err = nameError(nn);
+        if (err) { $('rename-err').textContent = err; return false; }
+        if (nn === oldName) { $('rename-err').textContent = '名称没有变化'; return false; }
+        var cmd = 'sh ' + q(FRPCTL) + ' rename ' + q(oldType) + ' ' + q(oldName) + ' ' + q(nn);
+        return sh(cmd).then(function(r){
+            var out = (r.out || '').trim();
+            if (r.code !== 0 || out.indexOf('OK|') !== 0) {
+                $('rename-err').textContent = out.split('\n')[0] || '重命名失败';
+                return false;
+            }
+            var parts = out.split('\n')[0].split('|');
+            var wasRunning = parts[1] === '1';
+            var newId = parts[2];
+            S.cur = { type: oldType, name: nn };
+            S.curSince = Date.now();
+            if (S.logTarget === oldId) S.logTarget = newId;
+            toast(wasRunning ? ('已重命名为「' + nn + '」，原实例已停止，请点击启动') : ('已重命名为「' + nn + '」'));
+            refreshState();
+            if (S.tab === 'config') loadConfig();
+            if (S.tab === 'logs') { renderLogDropdown(); loadLog(true); }
+            return true;
+        });
+    });
+    var inp = $('rename-input');
+    if (inp) {
+        inp.focus();
+        inp.addEventListener('input', function(){
+            var t = $('rename-path-name');
+            if (t) t.textContent = this.value.trim() || '…';
+            var e = $('rename-err');
+            if (e) e.textContent = '';
+        });
+        inp.addEventListener('keydown', function(ev){
+            if (ev.key === 'Enter') { ev.preventDefault(); $('modal-ok').click(); }
+        });
+    }
+}
+$('config-title').onclick = function(){ openRenameModal(); };
 
 /* ---------- 初始化 ---------- */
 var tabBtns = document.querySelectorAll('.tab-btn');
@@ -1013,7 +1237,7 @@ init();
 })();
 </script>
 <div style="text-align:center;padding:16px 0 8px;font-size:11px;color:#8e8e93;line-height:1.6;">
-    CHERWIN FRPC 多实例 Fork v1.3.1 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
+    CHERWIN FRPC 多实例 Fork v1.3.2 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
     原版仓库：<a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>
 </div>
 </body>
