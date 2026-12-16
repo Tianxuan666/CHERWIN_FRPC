@@ -2,7 +2,7 @@
 
 # CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1 / embedded MCP)
 
-> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.4.2 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
+> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.4.3 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
 
 What this fork adds on top of the original Shell daemon + single-file KernelSU WebUI:
 
@@ -31,7 +31,7 @@ What this fork adds on top of the original Shell daemon + single-file KernelSU W
 2. Open the module's WebUI (`<>`) inside KernelSU.
 3. Default instance `conf/frpc/default.toml` autostarts; local frps `conf/frps/local.toml` exists but is not autostarted. Toggle "开机自启" in WebUI for the selected instance, or start it manually.
 4. New instances: enter a name at the top of the WebUI and click `+ frpc` / `+ frps` (same as `frpctl.sh create <type> <name>`).
-5. MCP server (v1.4.0): `conf/mcp.conf` (`[mcp] enabled/bind/port/token/tools`, default `127.0.0.1:8789`, 48-hex random token). Endpoint `POST /mcp` (Streamable HTTP, JSON-RPC 2.0) requires `Authorization: Bearer <token>`. Tools: `list_instances`, `snapshot`, `status`, `get_config` (redacted), `get_logs` (≤200 lines/32KB), `get_autostart`, `set_autostart`, `start`, `stop`, `restart`, `reload` (per-instance), `add_config`, `update_config`, `rename_instance`, `delete_config`. WebUI/API stay loopback-only even with `bind=0.0.0.0`. Node WebUI: `http://127.0.0.1:8789/`; service: `sh server/ctl.sh {start|stop|restart|status}`.
+5. MCP server (v1.4.0): `conf/mcp.conf` (`[mcp] enabled/bind/port/token/tools`, default `127.0.0.1:8789`, 48-hex random token). Endpoint `POST /mcp` (Streamable HTTP, JSON-RPC 2.0) requires `Authorization: Bearer <token>`. Tools (24): `list_instances`, `snapshot`, `status`, `get_config` (redacted), `get_logs` (≤200 lines/32KB), `get_autostart`, `set_autostart`, `get_proxy_stats` (frpc `/api/status` + config enabled; v0.72.1 frpc exposes no traffic/conn counters → null fields + reason), `list_connections` (best-effort `/proc/net/tcp*` ESTABLISHED match by localPort; approximate duration), `set_proxy_enabled` (native `[[proxies]] enabled` + reload), `start`, `stop`, `restart`, `reload` (per-instance), `add_config`, `update_config`, `rename_instance`, `delete_config`, `get_version`, `health`, `verify_config`, `diag` (redacted tar.gz), `backup`, `restore`. WebUI/API stay loopback-only even with `bind=0.0.0.0`. Node WebUI: `http://127.0.0.1:8789/`; service: `sh server/ctl.sh {start|stop|restart|status}`.
 
 ## Directory Layout
 
@@ -83,6 +83,7 @@ sh /data/adb/modules/CHERWIN_FRPC/lib/frpctl.sh create frpc serverb
 
 ## Changelog
 
+- **v1.4.3** — MCP adds 8 capabilities / 9 tools (24 total): `get_proxy_stats`, `list_connections`, `set_proxy_enabled` (native `[[proxies]] enabled` + reload), `get_version`, `health`, `verify_config`, `diag` (redacted tar.gz), `backup`/`restore` (config snapshots, excludes mcp.conf); frp v0.72.1 frpc admin API has no traffic/connection counters or connection list — documented limitation, connections best-effort via `/proc/net/tcp*`; legacy 15-tool default config auto-upgrades to 24
 - **v1.4.2** — MCP adds `get_autostart` / `set_autostart` (read/write `conf/autostart.conf`) and `rename_instance` (rename instance with autostart/log/PID sync); verified existing `get_logs` and per-instance `reload` (now returns `scope:"instance"`); legacy v1.4.1 default 12-tool set auto-upgrades to 15 tools; Settings whitelist updated
 - **v1.4.1** — fix all `/api/*` 404s inside KernelSU WebUI (`IS_HTTP` only checked protocol, so the KSU WebView URL `https://mui.kernelsu.org` was misdetected as HTTP mode and bypassed `ksu.exec`; now the `ksu.exec`/`ap.exec` bridge takes precedence); also fix `frpctl.sh stop` port-wait typo (`$hex`→`$_hex`, avoiding a blind 5s wait); version unified to v1.4.1
 - **v1.4.0** — embedded MCP server (Streamable HTTP `POST /mcp`, mandatory Bearer token, 12 whitelisted tools, secret redaction, traversal guards, rate limit); Node WebUI backend `server/controlService.js`; bundled Node.js 24.24.0 aarch64 runtime; Settings MCP card and tool whitelist

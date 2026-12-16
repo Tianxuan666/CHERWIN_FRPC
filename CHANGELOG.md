@@ -1,5 +1,22 @@
 # 更新日志 (Changelog)
 
+## v1.4.3
+🧩 MCP 再扩展 8 项能力 / 9 个工具（24 个白名单工具）
+
+**新增工具（全部走 Bearer Token + 白名单 + JSON-RPC）**
+* `get_proxy_stats`：逐 frpc 实例查询 `webServer` admin API `GET /api/status`（Basic auth 取自实例 `webServer.user/password`，不返回凭据），合并配置 `[[proxies]]` 的 `enabled`，返回每个代理 `status/err/local_addr/remote_addr/plugin/source`。**能力注明**：frp v0.72.1 frpc admin API 只有运行状态，没有流量字节/连接数计数器与连接列表（这些只在 frps dashboard，本 frpc-only 模块排除 frps 端管理）；`cur_conns/traffic_in_bytes/traffic_out_bytes` 固定 `null`，`stats_available:false` 并在 `stats_reason` 说明
+* `list_connections`：frpc v0.72.1 无连接明细端点 → 以 `/proc/net/tcp` + `/proc/net/tcp6` 的 ESTABLISHED 套接字按代理 `localPort` 匹配（best-effort，`exact:false`），返回来源 IP/端口、代理名、`duration_s`（首次被本进程观察到起算的近似值，并非真实建立时刻）；共享端口在 `proxies[]` 列出多个代理
+* `set_proxy_enabled`：隧道级 `[[proxies]]` 条目启用/停用——使用 frp v0.72.1 原生 `enabled` 字段（`enabled = false/true`），按 TOML 块定位 `name` 写入 → `frpc verify` → 原子保存；实例运行中自动 `frpc reload` 生效，reload 失败回滚配置文件；仅改目标代理，不影响实例进程与其它代理
+* `get_version`：模块 `module.prop` 版本/versionCode + `bin/frpc/frps -v` + Node 运行时版本/架构 + UI/MCP server 版本与 24 工具清单
+* `health`：一键健康自检（只读）——模块文件/frpc 二进制/MCP 端口，每实例配置文件、进程存活（`autostart=true` 未运行判 fail）、frpc→frps 连接状态、代理条目 online、webServer/bind 端口监听，逐项 `checks` + 每实例/总体 `healthy/degraded/unhealthy`
+* `verify_config`：独立暴露内置 `frp verify` 预览（传 `content` 校验待写入 TOML，或传 `name` 校验现有配置；`content`/`name` 二选一；不写盘、不改配置）
+* `diag`：导出脱敏诊断包 `log/diag/diag-v1.4.3-<ts>.tar.gz`（0600）：`info.json`、`module.prop`、`update.json`、`conf/settings.conf`、`conf/autostart.conf`、脱敏 `conf/mcp.conf`（token→`***REDACTED***`）、脱敏 frpc/frps 配置（`auth.token`/`secretKey`/`password`/`httpPassword`）、快照 JSON、service/webui/实例日志尾部（每文件≤64KB，密钥脱敏）；返回相对路径/字节数/sha256/清单，保留最近 10 个
+* `backup` / `restore`：配置目录快照（`backups/<id>/manifest.json` + 文件，含 frpc/frps 实例配置、autostart.conf、settings.conf；**排除 mcp.conf** 防 token 回滚锁死；保留最近 30 个）与回滚（校验快照全部 TOML → 自动 pre-restore 快照 → 恢复/删除实例配置与 autostart/settings；受影响运行中实例先停，`restart=true` 自动重启快照中仍存在的实例）
+
+**兼容/安全**
+* 旧默认工具全集自动升级：v1.4.1 的 12 工具 / v1.4.2 的 15 工具配置读取时自动升级为 24 工具并写回；自定义子集保持；设置页 MCP 白名单同步 24 项
+* 仍无任意 shell / 任意文件读写工具；配置写入继续校验名称/路径/TOML；`frps` 管理（启动/隧道/面板）不在范围内，`get_proxy_stats`/`list_connections`/`set_proxy_enabled` 对 frps 明确拒绝；新写入（diag/backup/restore）路径限定在模块目录内（`log/diag`、`backups`），快照 id/文件路径均白名单校验
+
 ## v1.4.2
 🧩 MCP 工具扩展：autostart 读写 + 实例重命名（get_logs / 按实例 reload 核对）
 

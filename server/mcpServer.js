@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const svc = require('./controlService');
 
 const SERVER_NAME = 'cherwin-frpc';
-const SERVER_VERSION = '1.4.2';
+const SERVER_VERSION = '1.4.3';
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const TYPE_SCHEMA = { type: 'string', enum: ['frpc', 'frps'], description: '实例类型：frpc 或 frps' };
@@ -144,6 +144,83 @@ const TOOL_DEFS = {
       properties: { type: TYPE_SCHEMA, name: NAME_SCHEMA },
       required: ['type', 'name'], additionalProperties: false
     }
+  },
+  get_proxy_stats: {
+    description: '查询 frpc 实例经 webServer admin API（frp v0.72.1 GET /api/status）返回的每个代理运行状态（status/err/local_addr/remote_addr），合并配置中 [[proxies]] 的 enabled 标志。注意：v0.72.1 frpc admin API 不提供流量字节/连接数计数器（仅 frps dashboard 有，超出本 frpc-only 模块范围），cur_conns/traffic_in_bytes/traffic_out_bytes 恒为 null 并在 stats_reason 说明。可选 type+name 限定实例、proxy 限定代理名。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA, name: NAME_SCHEMA,
+        proxy: { type: 'string', description: '可选：只返回指定代理名的条目' }
+      },
+      additionalProperties: false
+    }
+  },
+  list_connections: {
+    description: '列出每个启用代理当前的活动连接（best-effort）：frp v0.72.1 frpc admin API 无连接列表端点，本工具读取 /proc/net/tcp* 的 ESTABLISHED 套接字并按代理 localPort 匹配，返回来源 IP/端口、承载代理、duration_s（首次被本进程观察到起算的近似值，非真实建立时间）。共享端口的多个代理会在 proxies[] 同时列出；属近似数据（exact=false）。可选 type+name / proxy 过滤。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA, name: NAME_SCHEMA,
+        proxy: { type: 'string', description: '可选：只列出指定代理名的连接' }
+      },
+      additionalProperties: false
+    }
+  },
+  set_proxy_enabled: {
+    description: '隧道级启用/停用单个 [[proxies]] 条目（仅 frpc）：利用 frp v0.72.1 ProxyBaseConfig 原生 enabled 字段（enabled=false 表示停用该代理），TOML 块内写入 enabled=… → frpc verify → 原子保存；若实例运行中则执行该实例 reload 生效，reload 失败会回滚配置文件。不影响实例进程与其它代理。副作用：修改实例 TOML 内容（多一行 enabled = false/true），需实例启用 webServer 才能热重载。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA, name: NAME_SCHEMA,
+        proxy: { type: 'string', minLength: 1, maxLength: 64, description: '[[proxies]] 条目的 name 值' },
+        enabled: { type: 'boolean', description: 'true=启用该代理，false=停用该代理' }
+      },
+      required: ['type', 'name', 'proxy', 'enabled'], additionalProperties: false
+    }
+  },
+  get_version: {
+    description: '返回模块版本（module.prop）、frpc/frps 二进制版本（bin/frpc -v、bin/frps -v）、Node 运行时版本与架构、MCP server 版本与工具总数，排障用。',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  health: {
+    description: '一键健康自检：检查模块文件、frpc 二进制、MCP 监听端口，以及每个实例的配置文件、进程存活（autostart=true 但未运行判 fail）、frpc→frps 连接状态、代理条目是否 online、webServer/bind 端口是否在监听。返回逐项 checks + 每实例 status（healthy/degraded/unhealthy）+ 总体 status；只读。可选 type+name 只检查单个实例。',
+    inputSchema: {
+      type: 'object',
+      properties: { type: TYPE_SCHEMA, name: NAME_SCHEMA },
+      additionalProperties: false
+    }
+  },
+  verify_config: {
+    description: '配置校验/预览：用模块内置 frp v0.72.1 的 verify 校验 type（frpc|frps）配置。传 content 校验待写入内容（≤128KB，不落盘）；或传 name 校验已有 conf/<type>/<name>.toml。返回 {valid:true|false, error?}，不会修改任何文件。content 与 name 只能二选一。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA,
+        content: { type: 'string', description: '待校验的 TOML 文本（与 name 二选一）' },
+        name: NAME_SCHEMA
+      },
+      required: ['type'], additionalProperties: false
+    }
+  },
+  diag: {
+    description: '导出脱敏诊断包（.tar.gz）到模块 log/diag/ 目录：含 info.json、module.prop/update.json、脱敏后的 conf 配置（frp token/secretKey/password/httpPassword 与 MCP token → ***REDACTED***）、快照 JSON、service/webui/实例日志尾部（每文件≤64KB，密钥脱敏）。返回相对路径 file、大小、sha256 与内容清单 entries；文件保留在模块目录（仅保留最近 10 个），不写任意路径。',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  backup: {
+    description: '给模块配置目录打快照：保存 conf/frpc/*.toml、conf/frps/*.toml、conf/autostart.conf、conf/settings.conf 到 backups/<id>/（id 形如 conf-YYYYMMDD-HHMMSS，保留最近 30 个；conf/mcp.conf 特意排除以防 token 回滚锁死）。返回 id、路径、文件清单与 sha256。',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  restore: {
+    description: '回滚配置到指定快照 id（backup 返回的 conf-… 或自动 pre-… 快照）：先校验快照内全部 TOML 并自动生成 pre-restore 快照，再恢复/删除实例配置与 autostart.conf/settings.conf（不含 mcp.conf）。配置发生变化的运行中实例会先被停止；restart=true 时自动重新启动快照中仍存在的实例。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: '快照 id，如 conf-20261216-200000 或 pre-20261216-200001' },
+        restart: { type: 'boolean', description: '回滚后是否自动重启仍存在的原运行实例（默认 false）' }
+      },
+      required: ['id'], additionalProperties: false
+    }
   }
 };
 
@@ -262,6 +339,48 @@ async function callTool(name, args) {
       const type = svc.validateType(reqString(args, 'type'));
       const nm = svc.validateName(reqString(args, 'name'));
       return svc.deleteConfig(type, nm);
+    }
+    case 'get_proxy_stats': {
+      assertKeys(args, ['type', 'name', 'proxy']);
+      return await svc.getProxyStats(args);
+    }
+    case 'list_connections': {
+      assertKeys(args, ['type', 'name', 'proxy']);
+      return await svc.listConnections(args);
+    }
+    case 'set_proxy_enabled': {
+      assertKeys(args, ['type', 'name', 'proxy', 'enabled']);
+      const type = svc.validateType(reqString(args, 'type'));
+      const nm = svc.validateName(reqString(args, 'name'));
+      const proxy = reqString(args, 'proxy');
+      if (typeof args.enabled !== 'boolean') throw new svc.ControlError('enabled must be a boolean', 'EARGS');
+      return svc.setProxyEnabled(type, nm, proxy, args.enabled);
+    }
+    case 'get_version': {
+      assertKeys(args, []);
+      return svc.getVersion();
+    }
+    case 'health': {
+      assertKeys(args, ['type', 'name']);
+      return svc.healthCheck({ type: args.type, name: args.name });
+    }
+    case 'verify_config': {
+      assertKeys(args, ['type', 'content', 'name']);
+      return svc.verifyConfigInput(args);
+    }
+    case 'diag': {
+      assertKeys(args, []);
+      return svc.createDiagBundle();
+    }
+    case 'backup': {
+      assertKeys(args, []);
+      return svc.backupConfigs('conf');
+    }
+    case 'restore': {
+      assertKeys(args, ['id', 'restart']);
+      const id = reqString(args, 'id');
+      const restart = optBoolean(args, 'restart');
+      return svc.restoreBackup(id, { restart: restart === true });
     }
     default:
       throw new svc.ControlError('unknown or disallowed tool: ' + name, 'ETOOL');

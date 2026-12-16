@@ -125,7 +125,7 @@ textarea { width:100%; height:260px; padding:10px; border:1px solid #e5e5ea; bor
 <div id="toast-wrap" class="toast-wrap"></div>
 
 <div class="header-title">CHERWIN FRPC</div>
-<div class="header-sub">模块 v1.4.2 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
+<div class="header-sub">模块 v1.4.3 · frp 核心 v0.72.1 · frpc + frps 多实例</div>
 
 <div class="tab-bar">
     <button class="tab-btn active" data-tab="status">实例</button>
@@ -579,7 +579,7 @@ localPath = "/sdcard"</pre>
         <div class="about-row"><span>模块版本</span><b id="about-module">-</b></div>
         <div class="about-row"><span>frpc 核心</span><b id="about-frpc">-</b></div>
         <div class="about-row"><span>frps 核心</span><b id="about-frps">-</b></div>
-        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.4.2</b></div>
+        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.4.3</b></div>
         <div class="about-row"><span>配置目录</span><b>/data/adb/modules/CHERWIN_FRPC/conf</b></div>
     </div>
 </div>
@@ -638,7 +638,7 @@ var CLI_JS = MODDIR + "/server/cli.js";
 
 var POLL_MS = 5000;
 var LOG_LINES = 80;
-var UI_VERSION = 'v1.4.2';
+var UI_VERSION = 'v1.4.3';
 
 var _marker = 0;
 function $(id){ return document.getElementById(id); }
@@ -1340,7 +1340,16 @@ var MCP_TOOL_INFO = {
     add_config: ['新增配置', '写入 · 名称/TOML 强校验，限 conf/<type>/'],
     update_config: ['更新配置', '写入 · frp verify 校验，可保留脱敏密钥'],
     rename_instance: ['重命名实例', '写入 · 配置/自启/日志同步改名'],
-    delete_config: ['删除配置', '写入 · 运行中先停再删']
+    delete_config: ['删除配置', '写入 · 运行中先停再删'],
+    get_proxy_stats: ['代理状态', '只读 · frpc admin API 状态 + enabled'],
+    list_connections: ['连接明细', '只读 · /proc/net/tcp 按端口近似'],
+    set_proxy_enabled: ['隧道级开关', '控制 · [[proxies]] enabled + reload'],
+    get_version: ['版本信息', '只读 · 模块/frp/Node 版本'],
+    health: ['健康自检', '只读 · 进程/连通/端口逐项检查'],
+    verify_config: ['配置校验', '只读 · frp verify 预览'],
+    diag: ['诊断包', '只读 · 脱敏 tar.gz 导出 log/diag'],
+    backup: ['配置快照', '写入 · backups/<id> 快照'],
+    restore: ['快照回滚', '写入 · 按快照恢复配置']
 };
 
 function renderMcpTools(allTools, selected){
@@ -1552,7 +1561,7 @@ init();
 })();
 </script>
 <div style="text-align:center;padding:16px 0 8px;font-size:11px;color:#8e8e93;line-height:1.6;">
-    CHERWIN FRPC 多实例 Fork v1.4.2 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
+    CHERWIN FRPC 多实例 Fork v1.4.3 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
     原版仓库：<a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>
 </div>
 </body>
