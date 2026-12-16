@@ -33,6 +33,13 @@ const WEBUI_LOG = path.join(LOG_DIR, 'webui.log');
 
 const ALL_TOOLS = [
   'list_instances', 'snapshot', 'status', 'get_config', 'get_logs',
+  'get_autostart', 'set_autostart',
+  'start', 'stop', 'restart', 'reload',
+  'add_config', 'update_config', 'rename_instance', 'delete_config'
+];
+/* v1.4.1 及更早的默认工具全集（升级时仅当用户配置正好等于该全集才自动补齐新工具，自定义子集保持不变） */
+const LEGACY_TOOLS_V141 = [
+  'list_instances', 'snapshot', 'status', 'get_config', 'get_logs',
   'start', 'stop', 'restart', 'reload',
   'add_config', 'update_config', 'delete_config'
 ];
@@ -470,7 +477,7 @@ function reloadInstance(type, name) {
   }
   const st = isRunning(type, name);
   if (!st.running) {
-    return Object.assign({ ok: true, action: 'reload', fallback: 'start', instance: type + '-' + name }, doAction('start', type, name));
+    return Object.assign({ ok: true, action: 'reload', scope: 'instance', fallback: 'start', instance: type + '-' + name }, doAction('start', type, name));
   }
   const bin = path.join(BIN_DIR, 'frpc');
   const res = spawnSync(bin, ['reload', '-c', conf], {
@@ -482,7 +489,8 @@ function reloadInstance(type, name) {
     throw new ControlError('reload failed (frpc webServer admin API is required): ' + msg + '; use restart', 'ERELOAD');
   }
   return {
-    ok: true, action: 'reload', instance: type + '-' + name,
+    ok: true, action: 'reload', scope: 'instance', instance: type + '-' + name,
+    target_conf: 'conf/frpc/' + name + '.toml',
     output: redactSecretsInText((res.stdout || '').trim())
   };
 }
@@ -612,6 +620,9 @@ function readAutostartLines() {
 function setAutostart(type, name, enabled) {
   validateType(type);
   validateName(name);
+  if (!fs.existsSync(confPath(type, name))) {
+    throw new ControlError('instance not found: ' + type + '/' + name, 'ENOENT');
+  }
   const lines = readAutostartLines();
   const target = type + '|' + name;
   const filtered = lines.filter((l) => l !== target);
@@ -620,7 +631,34 @@ function setAutostart(type, name, enabled) {
   const tmp = AUTOSTART_FILE + '.tmp-' + process.pid;
   fs.writeFileSync(tmp, filtered.concat(filtered.length ? [''] : []).join('\n'), { mode: 0o600 });
   fs.renameSync(tmp, AUTOSTART_FILE);
-  return { ok: true, type, name, autostart: !!enabled };
+  return { ok: true, type, name, autostart: !!enabled, autostart_file: 'conf/autostart.conf' };
+}
+
+function getAutostart(type, name) {
+  const noType = type === undefined || type === null || type === '';
+  const noName = name === undefined || name === null || name === '';
+  if (noType && noName) {
+    const ids = parseAutostartIds();
+    return {
+      autostart_file: 'conf/autostart.conf',
+      default_all: ids === null,
+      instances: listInstances().map((i) => ({ id: i.id, type: i.type, name: i.name, autostart: i.autostart }))
+    };
+  }
+  if (noType || noName) {
+    throw new ControlError('type and name must be provided together', 'EARGS');
+  }
+  validateType(type);
+  validateName(name);
+  if (!fs.existsSync(confPath(type, name))) {
+    throw new ControlError('instance not found: ' + type + '/' + name, 'ENOENT');
+  }
+  const ids = parseAutostartIds();
+  return {
+    type, name,
+    autostart: ids === null ? true : ids.has(type + '-' + name),
+    autostart_file: 'conf/autostart.conf'
+  };
 }
 
 /* ---------- 日志 ---------- */
@@ -819,12 +857,16 @@ function parseMcpConf(text) {
 }
 
 function normalizeMcp(cfg, autoFixToken) {
+  let tools = Array.isArray(cfg.tools) ? cfg.tools.filter((t, i, a) => ALL_TOOLS.includes(t) && a.indexOf(t) === i) : ALL_TOOLS.slice();
+  if (tools.length === LEGACY_TOOLS_V141.length && LEGACY_TOOLS_V141.every((t) => tools.includes(t))) {
+    tools = ALL_TOOLS.slice(); // v1.4.1 默认 12 工具全集 -> 自动升级到 15 工具全集
+  }
   const out = {
     enabled: cfg.enabled !== false,
     bind: cfg.bind === '0.0.0.0' ? '0.0.0.0' : DEFAULT_MCP_BIND,
     port: Number.isInteger(cfg.port) && cfg.port >= 1024 && cfg.port <= 65535 ? cfg.port : DEFAULT_MCP_PORT,
     token: typeof cfg.token === 'string' ? cfg.token.trim() : '',
-    tools: Array.isArray(cfg.tools) ? cfg.tools.filter((t, i, a) => ALL_TOOLS.includes(t) && a.indexOf(t) === i) : ALL_TOOLS.slice()
+    tools: tools
   };
   if (!validToken(out.token)) {
     if (!autoFixToken) throw new ControlError('MCP token is required (16-128 chars, no whitespace)', 'ETOKEN');
@@ -946,7 +988,12 @@ function renameInstance(type, oldName, newName) {
     throw new ControlError((out || r.stderr || 'rename failed').replace(/^ERROR:\s*/, ''), 'ERENAME');
   }
   const parts = out.split('|');
-  return { ok: true, wasRunning: parts[1] === '1', id: parts[2] || (type + '-' + newName) };
+  return {
+    ok: true, type, from: oldName, to: newName,
+    wasRunning: parts[1] === '1',
+    id: parts[2] || (type + '-' + newName),
+    log: 'log/' + type + '-' + newName + '.log'
+  };
 }
 
 function getAbout() {
@@ -966,7 +1013,7 @@ function getAbout() {
     module: moduleVersion,
     frpc: ver('frpc'),
     frps: ver('frps'),
-    ui: 'v1.4.1',
+    ui: 'v1.4.2',
     mcp: (() => {
       const m = readMcpConfig();
       return { enabled: m.enabled, bind: m.bind, port: m.port, toolsCount: m.tools.length };
@@ -996,7 +1043,7 @@ module.exports = {
   restartInstance: (t, n) => doAction('restart', t, n),
   reloadInstance,
   getConfig, saveConfig, addConfig, updateConfig, deleteConfig,
-  setAutostart, bulkAction, readTemplate, createInstance, renameInstance,
+  setAutostart, getAutostart, bulkAction, readTemplate, createInstance, renameInstance,
   getLogs, clearLog,
   getSettings, saveSettings,
   readMcpConfig, saveMcpConfig, validToken,

@@ -1,5 +1,21 @@
 # 更新日志 (Changelog)
 
+## v1.4.2
+🧩 MCP 工具扩展：autostart 读写 + 实例重命名（get_logs / 按实例 reload 核对）
+
+**新增白名单工具（12 → 15 个）**
+* `get_autostart`：无参数返回全部实例的 autostart 标志（`{autostart_file,default_all,instances[]}`）；传 `type`+`name` 返回单个实例。底层为模块 `conf/autostart.conf`（非 frp TOML 字段）
+* `set_autostart`：`{type,name,enabled}`，实例必须存在；增/删 `conf/autostart.conf` 中的 `frpc|<name>` / `frps|<name>` 行（原子写），仅改该实例条目
+* `rename_instance`：`{type,name,new_name}`，复用 `controlService.renameInstance` / `frpctl.sh rename`——校验新旧名（字母/数字/_/-/中文 ≤32，禁止 `/ \ ..`、前导 `-`）、重命名 `conf/<type>/<old>.toml`、同步 `autostart.conf`、重命名实例日志与 PID；运行中先停返回 `was_running:true`
+
+**核对已存在能力**
+* `get_logs`（v1.4.0 已有）：按 `target:"service"` 或 `"<type>-<name>"`（或 type+name）读日志尾部，最多 200 行 / 32KB，已知密钥脱敏，禁止任意路径
+* `reload`（v1.4.0 已有，**按实例**）：仅对指定 frpc 实例执行 `frpc reload -c conf/frpc/<name>.toml`（使用该实例 webServer 管理端口，不影响其他实例）；frps 拒绝并提示 restart；未运行回退 start；返回新增 `scope:"instance"` 与 `target_conf`
+
+**兼容/安全**
+* v1.4.1 默认 12 工具全集（`conf/mcp.conf` 的 `tools` 恰好为旧全集）读取时自动升级为 15 工具并写回；自定义子集保持不变，可在设置页勾选新工具
+* 设置页「MCP 服务器」工具白名单同步 15 项；其余安全限制不变（Bearer 强制、每 IP 限流、512KB 上限、TOML verify、密钥脱敏、无任意 shell/文件工具）
+
 ## v1.4.1
 🐛 修复 KernelSU WebUI 下接口全部 404（保存 MCP 配置 / 创建实例等）
 

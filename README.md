@@ -2,7 +2,7 @@
 
 # CHERWIN FRPC · 多实例 Fork（frpc + frps / frp v0.72.1 / 内嵌 MCP）
 
-> 高性能 FRP 内网穿透模块 (KernelSU / Magisk 专版) · 多实例 Fork v1.4.1，基于 [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2（commit `d23be12`）
+> 高性能 FRP 内网穿透模块 (KernelSU / Magisk 专版) · 多实例 Fork v1.4.2，基于 [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2（commit `d23be12`）
 
 本 Fork 在 CHERWIN 原版 Shell 守护 + 单文件 KernelSU WebUI 的基础上：
 
@@ -10,9 +10,9 @@
 - **frps 支持**：模块内新增 `bin/frps` 与 `conf/frps/<name>.toml`，frps 服务端与 frpc 客户端可同机并行、互不影响。
 - **多隧道 / 多实例**：同一 server 多隧道 = 单个 frpc 配置写多个 `[[proxies]]`；不同 server 或本机 frps = 各自独立的 `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` 实例，统一由 `lib/frpctl.sh` 管理（独立 PID `run/<type>-<name>.pid`、独立日志 `log/<type>-<name>.log`、独立端口）。
 - **WebUI 多实例面板**：实例下拉切换、新建 frpc/frps 实例（自动分配不冲突端口）、开机自启勾选、逐实例启停/重启/日志/配置编辑（保存前 `verify` 校验）。
-- **内嵌 MCP 服务器（v1.4.0）**：Node WebUI 服务挂载 Streamable HTTP `POST /mcp`，Bearer Token 强制，12 个白名单工具（只读/启停/配置写入），密钥脱敏、路径穿越拦截、限流；设置页可视化开关/绑定/端口/Token/工具集。
+- **内嵌 MCP 服务器（v1.4.0）**：Node WebUI 服务挂载 Streamable HTTP `POST /mcp`，Bearer Token 强制，15 个白名单工具（只读/启停/配置写入），密钥脱敏、路径穿越拦截、限流；设置页可视化开关/绑定/端口/Token/工具集。
 
-> 仓库：<https://github.com/Tianxuan666/CHERWIN_FRPC>（public，默认分支 `main`）。`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 已填该仓库地址（`https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/...` 与 `https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.4.1/...`）。
+> 仓库：<https://github.com/Tianxuan666/CHERWIN_FRPC>（public，默认分支 `main`）。`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 已填该仓库地址（`https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/...` 与 `https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.4.2/...`）。
 
 ## 核心特性
 
@@ -53,11 +53,11 @@ KernelSU 模块列表中点击 `CHERWIN FRPC` 的 **WebUI 图标 (`<>`)**，在�
   bind=127.0.0.1            # 仅 127.0.0.1 或 0.0.0.0
   port=8789
   token=<48 位随机 hex，强制>
-  tools=list_instances,snapshot,status,get_config,get_logs,start,stop,restart,reload,add_config,update_config,delete_config
+  tools=list_instances,snapshot,status,get_config,get_logs,get_autostart,set_autostart,start,stop,restart,reload,add_config,update_config,rename_instance,delete_config
   ```
 - WebUI 设置页「MCP 服务器」卡片可开关、切换绑定、改端口/Token、勾选允许的工具；保存后服务自动重载监听。
 - 端点：`http://127.0.0.1:8789/mcp`（Streamable HTTP，POST JSON-RPC 2.0），鉴权 `Authorization: Bearer <token>`。
-- 白名单只读工具：`list_instances`、`snapshot`、`status`、`get_config`（敏感字段脱敏 `***REDACTED***`）、`get_logs`（≤200 行/32KB，敏感值脱敏）；控制：`start`/`stop`/`restart`/`reload`；写入：`add_config`/`update_config`/`delete_config`（实例名强校验、TOML `frp verify`、路径限定 `conf/<type>/`）。
+- 白名单只读工具：`list_instances`、`snapshot`、`status`、`get_config`（敏感字段脱敏 `***REDACTED***`）、`get_logs`（≤200 行/32KB，敏感值脱敏）、`get_autostart`；控制：`start`/`stop`/`restart`/`reload`（按实例）/`set_autostart`（读写 `conf/autostart.conf`）；写入：`add_config`/`update_config`/`rename_instance`（配置/自启/日志/PID 同步改名）/`delete_config`（实例名强校验、TOML `frp verify`、路径限定 `conf/<type>/`）。
 - 安全：默认 `127.0.0.1`；强制 Token（常量时间比较）；`bind=0.0.0.0` 时 WebUI/API 仍仅允许回环访问，只有 `/mcp` 对远端开放；每 IP 60s 限流 120 次；请求体 ≤512KB；日志轮转 ≤1MB 且不记录 token/请求体。
 - 调用示例：
   ```sh
@@ -156,6 +156,7 @@ A：官方发布 `frp_0.72.1_android_arm64.tar.gz` 已含 `frpc` + `frps`（`GOO
 
 ## 版本历史
 
+- **v1.4.2** — MCP 新增 `get_autostart` / `set_autostart`（读写 `conf/autostart.conf`）、`rename_instance`（重命名实例并同步自启/日志/PID）；核对 `get_logs` 与按实例 `reload` 已存在并补强返回 `scope:"instance"`；v1.4.1 默认 12 工具全集自动升级为 15 工具；设置页工具白名单同步
 - **v1.4.1** — 修复 KernelSU WebUI 下所有接口 404（`IS_HTTP` 只判断协议导致 KSU WebView 的 `https://mui.kernelsu.org` 被误判为 HTTP 模式而绕开 `ksu.exec`；改为有 `ksu.exec`/`ap.exec` 桥时优先走宿主桥）；顺带修复 `frpctl.sh stop` 端口等待变量名笔误（`$hex`→`$_hex`，不再无条件等 5 秒）；版本号统一 v1.4.1
 - **v1.4.0** — 内嵌 MCP 服务器（Streamable HTTP `POST /mcp`，Bearer Token 强制、12 白名单工具、密钥脱敏、路径穿越拦截、限流）；Node WebUI 后端 `server/controlService.js`；内置 Node.js 24.24.0 aarch64 运行时；设置页 MCP 配置与工具白名单
 - **v1.3.2** — 日志页实例选择改为自定义下拉（分组/状态标签/✓，替换原生 radio 弹窗）；配置页点击标题重命名实例（二次确认弹窗、实时预览文件名、运行中实例先停止并提示重启）；新建/重命名支持中文实例名（中文/字母/数字/-/_，≤32 字符）；`frpctl.sh rename` + `frp_valid_name`；统一弹窗组件；设置页「关于」卡片；日志选择记忆

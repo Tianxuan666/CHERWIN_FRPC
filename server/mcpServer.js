@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const svc = require('./controlService');
 
 const SERVER_NAME = 'cherwin-frpc';
-const SERVER_VERSION = '1.4.1';
+const SERVER_VERSION = '1.4.2';
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const TYPE_SCHEMA = { type: 'string', enum: ['frpc', 'frps'], description: '实例类型：frpc 或 frps' };
@@ -42,7 +42,7 @@ const TOOL_DEFS = {
     }
   },
   get_logs: {
-    description: '读取日志尾部（限长：默认 80 行、最多 200 行、最多 32KB）。target 为 "service" 或 "<frpc|frps>-<name>"，也可用 type+name。日志中的已知密钥会被脱敏。',
+    description: '读取日志尾部（限长：默认 80 行、最多 200 行、最多 32KB）。target 为 "service"（守护日志）或 "<frpc|frps>-<name>"（实例日志），也可用 type+name。日志中的已知密钥会被脱敏。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -53,6 +53,25 @@ const TOOL_DEFS = {
         max_bytes: { type: 'integer', minimum: 256, maximum: 32768, description: '输出字节上限（最大 32768）' }
       },
       additionalProperties: false
+    }
+  },
+  get_autostart: {
+    description: '读取开机自启（autostart）标志。底层为模块 conf/autostart.conf（每行 frpc|<name> / frps|<name>，文件不存在时默认全部自启）。不传参数返回全部实例；传 type+name 返回单个实例。',
+    inputSchema: {
+      type: 'object',
+      properties: { type: TYPE_SCHEMA, name: NAME_SCHEMA },
+      additionalProperties: false
+    }
+  },
+  set_autostart: {
+    description: '设置指定实例的开机自启（autostart）标志：enabled=true 加入 conf/autostart.conf，false 从其中移除。实例必须存在；仅修改该实例的条目，不改配置文件内容。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA, name: NAME_SCHEMA,
+        enabled: { type: 'boolean', description: 'true=开机自启，false=取消开机自启' }
+      },
+      required: ['type', 'name', 'enabled'], additionalProperties: false
     }
   },
   start: {
@@ -77,7 +96,7 @@ const TOOL_DEFS = {
     }
   },
   reload: {
-    description: '热重载指定 frpc 实例（frpc reload，需要该实例启用 webServer）；frps 不支持热重载请用 restart；未运行时回退为 start。',
+    description: '按目标实例热重载：仅对指定的 frpc 实例执行 frpc reload -c conf/frpc/<name>.toml（使用该实例自己的 webServer admin API，不影响其它实例）；frps 不支持热重载请用 restart；未运行时回退为 start。',
     inputSchema: {
       type: 'object', properties: { type: TYPE_SCHEMA, name: NAME_SCHEMA },
       required: ['type', 'name'], additionalProperties: false
@@ -105,6 +124,17 @@ const TOOL_DEFS = {
         restart: { type: 'boolean', description: '保存后是否立即 restart（默认 false）' }
       },
       required: ['type', 'name', 'content'], additionalProperties: false
+    }
+  },
+  rename_instance: {
+    description: '重命名指定实例：改 conf/<type>/<name>.toml 文件名、同步 conf/autostart.conf 行、重命名实例日志与 PID 文件；运行中会先停止（返回 was_running=true，需要手动 start）。新名称仅字母/数字/_/-/中文，1-32 字符，禁止路径分隔符与 ..。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: TYPE_SCHEMA, name: NAME_SCHEMA,
+        new_name: { type: 'string', minLength: 1, maxLength: 32, description: '新实例名（同 NAME_SCHEMA 规则）' }
+      },
+      required: ['type', 'name', 'new_name'], additionalProperties: false
     }
   },
   delete_config: {
@@ -178,6 +208,17 @@ async function callTool(name, args) {
         lines: args.lines, max_bytes: args.max_bytes
       });
     }
+    case 'get_autostart': {
+      assertKeys(args, ['type', 'name']);
+      return svc.getAutostart(args.type, args.name);
+    }
+    case 'set_autostart': {
+      assertKeys(args, ['type', 'name', 'enabled']);
+      const type = svc.validateType(reqString(args, 'type'));
+      const nm = svc.validateName(reqString(args, 'name'));
+      if (typeof args.enabled !== 'boolean') throw new svc.ControlError('enabled must be a boolean', 'EARGS');
+      return svc.setAutostart(type, nm, args.enabled);
+    }
     case 'start': case 'stop': case 'restart': case 'reload': {
       assertKeys(args, ['type', 'name']);
       const type = svc.validateType(reqString(args, 'type'));
@@ -204,6 +245,17 @@ async function callTool(name, args) {
       const content = reqString(args, 'content');
       const restart = optBoolean(args, 'restart');
       return svc.updateConfig(type, nm, content, { restart: restart === true, restoreSecrets: true });
+    }
+    case 'rename_instance': {
+      assertKeys(args, ['type', 'name', 'new_name']);
+      const type = svc.validateType(reqString(args, 'type'));
+      const nm = svc.validateName(reqString(args, 'name'));
+      const newName = svc.validateName(reqString(args, 'new_name'));
+      const r = svc.renameInstance(type, nm, newName);
+      return {
+        ok: r.ok, type: r.type, from: r.from, to: r.to,
+        was_running: r.wasRunning, id: r.id, log: r.log
+      };
     }
     case 'delete_config': {
       assertKeys(args, ['type', 'name']);
