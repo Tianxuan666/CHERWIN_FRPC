@@ -1,5 +1,28 @@
 # 更新日志 (Changelog)
 
+## v1.4.0
+🤖 内嵌 MCP 服务器（Streamable HTTP）+ Node WebUI 后端
+
+**内嵌 Node WebUI / MCP 服务（`server/`）**
+* 新增 `server/controlService.js`：WebUI HTTP API 与 MCP 共用同一后端——实例列表/实时快照、启停/重启/热重载、配置读写校验、日志尾部读取、设置与 MCP 配置读写
+* 新增 `server/webServer.js`：`GET /` 提供 WebUI 页面、`/api/*` 提供 WebUI 后端、`POST /mcp` 挂载 Streamable HTTP MCP 端点；仅回环地址可访问 WebUI/API（`bind=0.0.0.0` 时仍只开放 `/mcp` 给远端，需 Bearer Token）
+* 新增 `server/mcpServer.js`：JSON-RPC 2.0（`initialize` / `notifications/initialized` / `ping` / `tools/list` / `tools/call`），返回 `Mcp-Session-Id`，支持官方 MCP SDK `StreamableHTTPClientTransport`
+* 新增 `server/cli.js` + `server/ctl.sh`：KernelSU WebUI 通过固定子命令读写 MCP 配置；服务启停/重启/状态管理
+
+**白名单工具（12 个，绝无任意 shell / 任意文件读写）**
+* 只读：`list_instances`、`snapshot`、`status`、`get_config`、`get_logs`
+* 控制：`start`、`stop`、`restart`、`reload`
+* 配置写入：`add_config`、`update_config`、`delete_config`
+* `get_config` 对 `auth.token` / `secretKey` / `password` / `httpPassword` 等敏感字段脱敏为 `***REDACTED***`；`update_config` 遇到 `***REDACTED***` 会自动沿用原密钥；日志输出与错误信息也会替换已知密钥
+* `add_config` / `update_config` 强校验：实例名仅 `字母/数字/_/-/中文` 1-32 字符（拒绝 `/`、`\`、`..`、前导 `-`、空白与 shell 元字符），写入前用 `bin/frpc|frps verify` 校验 TOML，路径限定 `conf/frpc|frps/<name>.toml` 并防穿越；`get_logs` 只允许 `service` 或 `<type>-<name>`，最多 200 行 / 32KB
+
+**配置与安全**
+* `conf/mcp.conf` 新增 `[mcp]` 配置：`enabled`、`bind`（仅 `127.0.0.1`/`0.0.0.0`，默认 `127.0.0.1`）、`port`（默认 `8789`）、`token`（强制，16-128 位，缺失/非法自动重新生成）、`tools`（允许的工具集）
+* 设置页新增「MCP 服务器」卡片：开关、绑定地址、端口、Token（显示/重置）、12 个工具白名单开关、保存后服务自动重载监听
+* 安全：强制 Bearer Token（常量时间比较）、每 IP 每 60s 请求限流（默认 120，超限 429）、请求体 ≤512KB、访问日志轮转 ≤1MB 且不记录 token/密钥/请求体
+* 内置 Node.js 运行时 `node/`（Termux nodejs-lts 24.24.0 aarch64 二进制 + 精简依赖库，MIT/ICU/OpenSSL 等协议见 `node/README.md`），`service.sh` 开机自动拉起，`customize.sh` 设置权限并生成随机 token
+* WebUI 支持双模式：KernelSU WebView 走 `ksu.exec`（原有），本机浏览器访问 `http://127.0.0.1:8789/` 走 Node HTTP API
+
 ## v1.3.2
 🎨 WebUI 优化（K40 v1.3.1 真机验收反馈）
 

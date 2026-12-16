@@ -4,3 +4,6 @@ add_battery.py
 *.zip
 __pycache__/
 frp_0.69.1_linux_arm64/
+conf/mcp.conf
+log/*.log
+run/*.pid

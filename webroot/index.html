@@ -539,12 +539,47 @@ localPath = "/sdcard"</pre>
         </div>
     </div>
 
+    <div class="card" id="card-mcp">
+        <h2>MCP 服务器</h2>
+        <p style="font-size:12px;color:#8e8e93;margin:-8px 0 12px;line-height:1.6;">
+            内嵌 Streamable HTTP MCP 服务（<code>POST /mcp</code>）：默认仅监听 127.0.0.1，必须携带 Bearer Token；只暴露白名单工具，不提供任意 shell / 任意文件读写，配置密钥与日志中的敏感值会脱敏。
+        </p>
+        <div class="setting-group">
+            <div class="setting-row">
+                <span class="setting-label">启用 MCP</span>
+                <span style="font-size:11px;color:#8e8e93;flex:1;text-align:right;margin-right:8px;">关闭后 /mcp 返回 404（WebUI 本身仍可本机访问）</span>
+                <label class="toggle-switch"><input type="checkbox" id="mcp-enabled"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">绑定地址</span>
+                <span style="font-size:11px;color:#8e8e93;flex:1;text-align:right;margin-right:8px;">0.0.0.0 时仍只允许本机访问 WebUI/API</span>
+                <select class="setting-input setting-input-wide" id="mcp-bind" style="max-width:170px;">
+                    <option value="127.0.0.1">127.0.0.1（仅本机）</option>
+                    <option value="0.0.0.0">0.0.0.0（局域网）</option>
+                </select>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">端口</span>
+                <input class="setting-input" type="number" id="mcp-port" value="8789" min="1024" max="65535">
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Bearer Token</span>
+                <input class="setting-input setting-input-wide" type="text" id="mcp-token" spellcheck="false" autocomplete="off" placeholder="16-128 位，强制">
+            </div>
+        </div>
+        <button class="btn btn-secondary" id="btn-mcp-regen" style="margin-top:8px;">重置 Token</button>
+        <h2 style="margin-top:18px;">允许的工具（白名单）</h2>
+        <div id="mcp-tools" class="setting-group"></div>
+        <button class="btn btn-primary" id="btn-save-mcp" style="margin-top:8px;">保存 MCP 设置</button>
+        <div id="mcp-url-hint" style="margin-top:12px;font-size:11px;color:#8e8e93;line-height:1.7;word-break:break-all;"></div>
+    </div>
+
     <div class="card" id="card-about">
         <h2>关于</h2>
         <div class="about-row"><span>模块版本</span><b id="about-module">-</b></div>
         <div class="about-row"><span>frpc 核心</span><b id="about-frpc">-</b></div>
         <div class="about-row"><span>frps 核心</span><b id="about-frps">-</b></div>
-        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.3.2</b></div>
+        <div class="about-row"><span>WebUI</span><b id="about-ui">v1.4.0</b></div>
         <div class="about-row"><span>配置目录</span><b>/data/adb/modules/CHERWIN_FRPC/conf</b></div>
     </div>
 </div>
@@ -589,14 +624,18 @@ var It = null;
     } catch(e) {}
 })();
 
+var IS_HTTP = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol));
 var MODDIR = "/data/adb/modules/CHERWIN_FRPC";
 var FRPCTL = MODDIR + "/lib/frpctl.sh";
 var SRV_LOG = MODDIR + "/log/service.log";
 var AUTOSTART_FILE = MODDIR + "/conf/autostart.conf";
+var NODE_BIN = MODDIR + "/node/bin/node";
+var NODE_LIB = MODDIR + "/node/lib";
+var CLI_JS = MODDIR + "/server/cli.js";
 
 var POLL_MS = 5000;
 var LOG_LINES = 80;
-var UI_VERSION = 'v1.3.2';
+var UI_VERSION = 'v1.4.0';
 
 var _marker = 0;
 function $(id){ return document.getElementById(id); }
@@ -641,6 +680,40 @@ function b64encode(str){
         for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
         return btoa(bin);
     } catch(e) { return ''; }
+}
+
+/* HTTP 模式（Node WebUI 后端）通用请求；KSU WebUI 模式不使用 */
+function httpJSON(method, path, body){
+    var opt = { method: method, headers: {} };
+    if (body !== undefined && body !== null) {
+        opt.headers['Content-Type'] = 'application/json';
+        opt.body = JSON.stringify(body);
+    }
+    return fetch(path, opt).then(function(res){
+        return res.text().then(function(txt){
+            var data = null;
+            try { data = JSON.parse(txt); } catch(e) {}
+            return {
+                ok: res.ok && !!(data && data.ok !== false),
+                status: res.status,
+                data: data || {},
+                error: (data && data.error) || ('HTTP ' + res.status)
+            };
+        });
+    }).catch(function(e){
+        return { ok: false, status: 0, data: {}, error: (e && e.message) ? e.message : '网络错误' };
+    });
+}
+
+/* KernelSU WebUI 模式调用 controlService CLI（固定子命令，不接受任意路径） */
+function cliJSON(args){
+    var cmd = 'LD_LIBRARY_PATH=' + q(NODE_LIB) + ' ' + q(NODE_BIN) + ' ' + q(CLI_JS) + ' ' + args;
+    return sh(cmd).then(function(r){
+        var lines = (r.out || '').split('\n').filter(function(l){ return l && l.trim(); });
+        var data = null;
+        try { data = JSON.parse(lines[lines.length - 1] || '{}'); } catch(e) {}
+        return { ok: !!(data && data.ok), code: r.code, data: data || {}, out: r.out || '' };
+    });
 }
 
 /* KernelSU WebUI 的 ksu.exec 是同步阻塞调用，返回 {errno, stdout, stderr}（ReSukiSU/KernelSU v4）
@@ -811,10 +884,22 @@ function tick(){
 function refreshState(){
     if (S.inflight) return;
     S.inflight = true;
-    sh('sh "' + FRPCTL + '" snapshot').then(function(r){
+    var req;
+    if (IS_HTTP) {
+        req = httpJSON('GET', '/api/snapshot').then(function(r){
+            if (!r.ok) return { code: -1 };
+            var list = (r.data.snapshot && r.data.snapshot.instances) || [];
+            return { code: 0, list: list, raw: JSON.stringify(list) };
+        });
+    } else {
+        req = sh('sh "' + FRPCTL + '" snapshot').then(function(r){
+            return { code: r.code, raw: (r && r.out) ? r.out.replace(/\s+$/, '') : '' };
+        });
+    }
+    req.then(function(r){
         S.inflight = false;
-        var text = (r && r.out) ? r.out.replace(/\s+$/, '') : '';
-        if (!r || r.code !== 0 || !text) {
+        var text = (r && r.raw) ? r.raw : '';
+        if (!r || r.code !== 0 || (!r.list && !text)) {
             if (!S.loaded) {
                 $('instances').innerHTML = '<div class="card"><span class="muted">读取状态失败，正在重试…</span></div>';
             }
@@ -823,7 +908,7 @@ function refreshState(){
         }
         var changed = (!S.loaded) || (text !== S.raw);
         S.raw = text;
-        S.list = parseSnapshot(text);
+        S.list = r.list ? r.list : parseSnapshot(text);
         S.loaded = true;
         if (changed) renderInstances();
         if (!S.cur || (!findInst(S.cur.type, S.cur.name) && (Date.now() - (S.curSince || 0)) > 8000)) {
@@ -870,9 +955,17 @@ $('instances').addEventListener('click', function(ev){
     var cmd = (act === 'start') ? 'start' : (act === 'stop' ? 'stop' : 'restart');
     btn.disabled = true;
     toast(cmd === 'start' ? '正在启动…' : (cmd === 'stop' ? '正在停止…' : '正在重启…'));
-    sh('sh ' + q(FRPCTL) + ' ' + cmd + ' ' + q(type) + ' ' + q(name)).then(function(r){
+    var p;
+    if (IS_HTTP) {
+        p = httpJSON('POST', '/api/action', { action: cmd, type: type, name: name }).then(function(r){
+            return { code: r.ok ? 0 : 1, out: r.ok ? '' : r.error };
+        });
+    } else {
+        p = sh('sh ' + q(FRPCTL) + ' ' + cmd + ' ' + q(type) + ' ' + q(name));
+    }
+    p.then(function(r){
         btn.disabled = false;
-        toast(r.code === 0 ? '已完成' : '操作失败');
+        toast(r.code === 0 ? '已完成' : ('操作失败' + (r.out ? '：' + r.out : '')));
         setTimeout(refreshState, 500);
     });
 });
@@ -884,13 +977,20 @@ $('instances').addEventListener('change', function(ev){
     if (!card) return;
     var line = card.getAttribute('data-type') + '|' + card.getAttribute('data-name');
     var on = t.checked;
-    var cmd;
-    if (on) {
-        cmd = 'grep -qxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null || echo ' + q(line) + ' >> ' + q(AUTOSTART_FILE);
+    var p;
+    if (IS_HTTP) {
+        p = httpJSON('POST', '/api/autostart', { type: card.getAttribute('data-type'), name: card.getAttribute('data-name'), enabled: on });
     } else {
-        cmd = 'grep -vxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null > ' + q(AUTOSTART_FILE + '.tmp') + '; mv ' + q(AUTOSTART_FILE + '.tmp') + ' ' + q(AUTOSTART_FILE);
+        var cmd;
+        if (on) {
+            cmd = 'grep -qxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null || echo ' + q(line) + ' >> ' + q(AUTOSTART_FILE);
+        } else {
+            cmd = 'grep -vxF ' + q(line) + ' ' + q(AUTOSTART_FILE) + ' 2>/dev/null > ' + q(AUTOSTART_FILE + '.tmp') + '; mv ' + q(AUTOSTART_FILE + '.tmp') + ' ' + q(AUTOSTART_FILE);
+        }
+        p = sh(cmd);
     }
-    sh(cmd).then(function(){
+    p.then(function(r){
+        if (IS_HTTP && r && r.ok === false) { toast(r.error || '保存失败'); t.checked = !on; return; }
         toast(on ? '已加入开机自启' : '已取消开机自启');
         setTimeout(refreshState, 300);
     });
@@ -898,18 +998,38 @@ $('instances').addEventListener('change', function(ev){
 
 $('btn-start-all').onclick = function(){
     toast('正在启动全部自启实例…');
-    sh('sh "' + FRPCTL + '" start-all').then(function(){ toast('完成'); setTimeout(refreshState, 500); });
+    var p = IS_HTTP
+        ? httpJSON('POST', '/api/action', { action: 'start-all' })
+        : sh('sh "' + FRPCTL + '" start-all');
+    p.then(function(r){
+        if (IS_HTTP && r && r.ok === false) { toast('失败：' + (r.error || '未知错误')); return; }
+        toast('完成'); setTimeout(refreshState, 500);
+    });
 };
 $('btn-stop-all').onclick = function(){
     toast('正在停止全部自启实例…');
-    sh('sh "' + FRPCTL + '" stop-all').then(function(){ toast('完成'); setTimeout(refreshState, 500); });
+    var p = IS_HTTP
+        ? httpJSON('POST', '/api/action', { action: 'stop-all' })
+        : sh('sh "' + FRPCTL + '" stop-all');
+    p.then(function(r){
+        if (IS_HTTP && r && r.ok === false) { toast('失败：' + (r.error || '未知错误')); return; }
+        toast('完成'); setTimeout(refreshState, 500);
+    });
 };
 
 function createInstance(type){
     var name = (($('new-instance-name').value) || '').trim();
     var err = nameError(name);
     if (err) { toast(err); return; }
-    sh('sh ' + q(FRPCTL) + ' create ' + q(type) + ' ' + q(name)).then(function(r){
+    var req;
+    if (IS_HTTP) {
+        req = httpJSON('POST', '/api/create', { type: type, name: name }).then(function(r){
+            return { code: r.ok ? 0 : 1, out: r.ok ? '' : (r.error || '创建失败') };
+        });
+    } else {
+        req = sh('sh ' + q(FRPCTL) + ' create ' + q(type) + ' ' + q(name));
+    }
+    req.then(function(r){
         if (r.code !== 0) {
             var lines = (r.out || '').split('\n').filter(Boolean);
             toast(lines.length ? lines[lines.length - 1] : '创建失败');
@@ -939,8 +1059,23 @@ function loadConfig(){
         $('config-editor').value = '# 暂无实例，请先在「实例」页新建';
         return;
     }
-    $('config-title').innerHTML = esc(S.cur.type) + ' / ' + esc(S.cur.name) + '.toml <span class="edit-hint">✎ 重命名</span>';
+    var cur = S.cur;
+    $('config-title').innerHTML = esc(cur.type) + ' / ' + esc(cur.name) + '.toml <span class="edit-hint">✎ 重命名</span>';
     $('config-editor').value = '加载中...';
+    if (IS_HTTP) {
+        httpJSON('GET', '/api/config?type=' + encodeURIComponent(cur.type) + '&name=' + encodeURIComponent(cur.name)).then(function(r){
+            if (r.ok && r.data.config && typeof r.data.config.content === 'string') {
+                $('config-editor').value = r.data.config.content;
+                return;
+            }
+            httpJSON('GET', '/api/template?type=' + encodeURIComponent(cur.type)).then(function(r2){
+                var tpl = (r2.ok && r2.data.content) ? r2.data.content : '';
+                $('config-editor').value = tpl || '# 配置为空';
+                hint.style.display = 'block';
+            });
+        });
+        return;
+    }
     sh('cat ' + q(confPath()) + ' 2>/dev/null | base64 || true').then(function(r){
         var txt = b64decode(r.out || '').trim();
         if (txt) {
@@ -956,11 +1091,22 @@ function loadConfig(){
 
 $('btn-save-config').onclick = function(){
     if (!S.cur) { toast('请先选择实例'); return; }
+    var cur = S.cur;
+    var content = $('config-editor').value;
+    if (IS_HTTP) {
+        httpJSON('PUT', '/api/config', { type: cur.type, name: cur.name, content: content, restart: true }).then(function(r){
+            if (!r.ok) { toast('配置校验失败：' + (r.error || '未知错误')); return; }
+            $('config-template-hint').style.display = 'none';
+            toast(r.data.restarted ? '已保存并重启' : '已保存（重启失败，请查看日志）');
+            setTimeout(refreshState, 500);
+        });
+        return;
+    }
     var path = confPath();
     var tmp = path + '.new';
-    var b64 = b64encode($('config-editor').value);
+    var b64 = b64encode(content);
     if (!b64) { toast('写入失败：编码错误'); return; }
-    var bin = MODDIR + '/bin/' + S.cur.type;
+    var bin = MODDIR + '/bin/' + cur.type;
     var cmd = 'echo ' + q(b64) + ' | base64 -d > ' + q(tmp) + '; ' + q(bin) + ' verify -c ' + q(tmp) + ' 2>&1; echo "RC=$?"';
     sh(cmd).then(function(r){
         var out = r.out || '';
@@ -972,7 +1118,7 @@ $('btn-save-config').onclick = function(){
             sh('rm -f ' + q(tmp));
             return;
         }
-        sh('mv ' + q(tmp) + ' ' + q(path) + ' && sh ' + q(FRPCTL) + ' restart ' + q(S.cur.type) + ' ' + q(S.cur.name)).then(function(r2){
+        sh('mv ' + q(tmp) + ' ' + q(path) + ' && sh ' + q(FRPCTL) + ' restart ' + q(cur.type) + ' ' + q(cur.name)).then(function(r2){
             $('config-template-hint').style.display = 'none';
             toast(r2.code === 0 ? '已保存并重启' : '已保存（重启失败）');
             setTimeout(refreshState, 500);
@@ -1056,8 +1202,17 @@ function logPathFor(v){
 
 function loadLog(scrollBottom){
     if (!S.logTarget) S.logTarget = 'service';
-    var path = logPathFor(S.logTarget);
-    sh('tail -n ' + LOG_LINES + ' ' + q(path) + ' 2>/dev/null').then(function(r){
+    var target = S.logTarget;
+    var req;
+    if (IS_HTTP) {
+        req = httpJSON('GET', '/api/logs?target=' + encodeURIComponent(target) + '&lines=' + LOG_LINES).then(function(r){
+            return { code: r.ok ? 0 : 1, out: r.ok ? ((r.data.logs && r.data.logs.text) || '') : '' };
+        });
+    } else {
+        var path = logPathFor(target);
+        req = sh('tail -n ' + LOG_LINES + ' ' + q(path) + ' 2>/dev/null');
+    }
+    req.then(function(r){
         var el = $('log-viewer');
         var text = r.out || '';
         if (!text.trim()) text = '暂无日志';
@@ -1072,31 +1227,62 @@ function loadLog(scrollBottom){
 $('btn-refresh-log').onclick = function(){ loadLog(true); };
 $('btn-clear-log').onclick = function(){
     var v = S.logTarget || 'service';
+    if (IS_HTTP) {
+        httpJSON('POST', '/api/clear-log', { target: v }).then(function(r){
+            toast(r.ok ? '日志已清空' : ('清空失败：' + (r.error || '未知错误')));
+            loadLog(true);
+        });
+        return;
+    }
     sh(': > ' + q(logPathFor(v))).then(function(){ toast('日志已清空'); loadLog(true); });
 };
 
 /* ---------- 设置页 ---------- */
+function truthy(v){ return v === true || v === 1 || v === '1' || v === 'true'; }
+
+function applySettings(map){
+    $('sched-enabled').checked = truthy(map.SCHEDULER_ENABLED);
+    $('sched-start').value = map.SCHEDULER_START || '08:00';
+    $('sched-end').value = map.SCHEDULER_END || '22:00';
+    $('check-interval').value = map.CHECK_INTERVAL || '60';
+    $('sleep-max').value = map.SLEEP_MAX || '3600';
+    $('net-guard').checked = truthy(map.NETWORK_GUARD);
+    $('fault-restart').checked = truthy(map.FAULT_RESTART);
+    $('battery-protect').checked = truthy(map.BATTERY_PROTECT);
+    $('battery-level').value = map.BATTERY_LEVEL || '20';
+}
+
 function loadSettings(){
-    sh('cat "' + MODDIR + '/conf/settings.conf" 2>/dev/null').then(function(r){
-        var map = {};
-        (r.out || '').split('\n').forEach(function(l){
-            var m = l.match(/^([A-Z_]+)=(.*)$/);
-            if (m) map[m[1]] = m[2].trim();
+    if (IS_HTTP) {
+        httpJSON('GET', '/api/settings').then(function(r){
+            if (r.ok && r.data.settings) applySettings(r.data.settings);
         });
-        $('sched-enabled').checked = map.SCHEDULER_ENABLED === '1';
-        $('sched-start').value = map.SCHEDULER_START || '08:00';
-        $('sched-end').value = map.SCHEDULER_END || '22:00';
-        $('check-interval').value = map.CHECK_INTERVAL || '60';
-        $('sleep-max').value = map.SLEEP_MAX || '3600';
-        $('net-guard').checked = map.NETWORK_GUARD === '1';
-        $('fault-restart').checked = map.FAULT_RESTART === '1';
-        $('battery-protect').checked = map.BATTERY_PROTECT === '1';
-        $('battery-level').value = map.BATTERY_LEVEL || '20';
-    });
+    } else {
+        sh('cat "' + MODDIR + '/conf/settings.conf" 2>/dev/null').then(function(r){
+            var map = {};
+            (r.out || '').split('\n').forEach(function(l){
+                var m = l.match(/^([A-Z_]+)=(.*)$/);
+                if (m) map[m[1]] = m[2].trim();
+            });
+            applySettings(map);
+        });
+    }
+    loadMcp();
     loadAbout();
 }
 
 function loadAbout(){
+    if (IS_HTTP) {
+        httpJSON('GET', '/api/about').then(function(r){
+            if (!r.ok || !r.data.about) return;
+            var a = r.data.about;
+            $('about-module').textContent = a.module || '-';
+            $('about-frpc').textContent = a.frpc || '-';
+            $('about-frps').textContent = a.frps || '-';
+            $('about-ui').textContent = UI_VERSION;
+        });
+        return;
+    }
     sh('head -n 8 ' + q(MODDIR + '/module.prop') + ' 2>/dev/null; echo ---; ' + q(MODDIR + '/bin/frpc') + ' -v 2>/dev/null; ' + q(MODDIR + '/bin/frps') + ' -v 2>/dev/null')
     .then(function(r){
         var parts = (r.out || '').split('\n---\n');
@@ -1111,20 +1297,129 @@ function loadAbout(){
 }
 
 $('btn-save-settings').onclick = function(){
-    var lines = [
-        'SCHEDULER_ENABLED=' + ($('sched-enabled').checked ? '1' : '0'),
-        'SCHEDULER_START=' + ($('sched-start').value || '').trim(),
-        'SCHEDULER_END=' + ($('sched-end').value || '').trim(),
-        'CHECK_INTERVAL=' + ($('check-interval').value || '').trim(),
-        'SLEEP_MAX=' + ($('sleep-max').value || '').trim(),
-        'NETWORK_GUARD=' + ($('net-guard').checked ? '1' : '0'),
-        'FAULT_RESTART=' + ($('fault-restart').checked ? '1' : '0'),
-        'BATTERY_PROTECT=' + ($('battery-protect').checked ? '1' : '0'),
-        'BATTERY_LEVEL=' + ($('battery-level').value || '').trim()
-    ];
+    var data = {
+        SCHEDULER_ENABLED: $('sched-enabled').checked ? '1' : '0',
+        SCHEDULER_START: ($('sched-start').value || '').trim(),
+        SCHEDULER_END: ($('sched-end').value || '').trim(),
+        CHECK_INTERVAL: ($('check-interval').value || '').trim(),
+        SLEEP_MAX: ($('sleep-max').value || '').trim(),
+        NETWORK_GUARD: $('net-guard').checked ? '1' : '0',
+        FAULT_RESTART: $('fault-restart').checked ? '1' : '0',
+        BATTERY_PROTECT: $('battery-protect').checked ? '1' : '0',
+        BATTERY_LEVEL: ($('battery-level').value || '').trim()
+    };
+    if (IS_HTTP) {
+        httpJSON('POST', '/api/settings', data).then(function(r){
+            toast(r.ok ? '模块设置已保存' : ('保存失败：' + (r.error || '未知错误')));
+        });
+        return;
+    }
+    var lines = [];
+    Object.keys(data).forEach(function(k){ lines.push(k + '=' + data[k]); });
     var b64 = b64encode(lines.join('\n') + '\n');
     sh('echo "' + b64 + '" | base64 -d > "' + MODDIR + '/conf/settings.conf"; cp "' + MODDIR + '/conf/settings.conf" "/data/local/tmp/.frpc_settings_backup" 2>/dev/null || true')
         .then(function(){ toast('模块设置已保存'); });
+};
+
+/* ---------- MCP 设置（设置页白名单/开关/token） ---------- */
+var MCP_TOOL_INFO = {
+    list_instances: ['实例列表', '只读 · 列出 frpc/frps 实例与运行状态'],
+    snapshot: ['状态快照', '只读 · 实时状态/PID/连接/代理条目'],
+    status: ['状态摘要', '只读 · 总数/运行/停止 + 每实例状态'],
+    get_config: ['读取配置', '只读 · 敏感字段脱敏（不回传密钥）'],
+    get_logs: ['读取日志', '只读 · 最多 200 行 / 32KB，敏感值脱敏'],
+    start: ['启动实例', '控制 · 启动指定实例'],
+    stop: ['停止实例', '控制 · 停止指定实例'],
+    restart: ['重启实例', '控制 · 重启指定实例'],
+    reload: ['热重载', '控制 · frpc reload（需 webServer）'],
+    add_config: ['新增配置', '写入 · 名称/TOML 强校验，限 conf/<type>/'],
+    update_config: ['更新配置', '写入 · frp verify 校验，可保留脱敏密钥'],
+    delete_config: ['删除配置', '写入 · 运行中先停再删']
+};
+
+function renderMcpTools(allTools, selected){
+    var sel = selected || [];
+    var list = (allTools && allTools.length) ? allTools : Object.keys(MCP_TOOL_INFO);
+    var html = '';
+    list.forEach(function(name){
+        var info = MCP_TOOL_INFO[name] || [name, ''];
+        html += '<div class="setting-row">'
+            + '<span class="setting-label">' + esc(info[0]) + ' <code style="font-size:10px;color:#8e8e93;">' + esc(name) + '</code></span>'
+            + '<span style="font-size:11px;color:#8e8e93;flex:1;text-align:right;margin-right:8px;">' + esc(info[1]) + '</span>'
+            + '<label class="toggle-switch"><input type="checkbox" class="mcp-tool" data-tool="' + esc(name) + '"' + (sel.indexOf(name) >= 0 ? ' checked' : '') + '><span class="toggle-slider"></span></label>'
+            + '</div>';
+    });
+    $('mcp-tools').innerHTML = html;
+}
+
+function updateMcpHint(c){
+    var host = (c.bind === '0.0.0.0') ? '&lt;设备局域网IP&gt;' : '127.0.0.1';
+    $('mcp-url-hint').innerHTML = 'MCP 端点：<code>http://' + host + ':' + esc(c.port || 8789) + '/mcp</code>'
+        + (c.enabled === false ? '（当前已关闭）' : '')
+        + '<br>鉴权：<code>Authorization: Bearer &lt;token&gt;</code> · 协议：Streamable HTTP（POST JSON-RPC）'
+        + '<br>0.0.0.0 仅影响 /mcp 与 WebUI 端口监听；WebUI/API 仍只允许本机（127.0.0.1）访问。';
+}
+
+function loadMcp(){
+    var p = IS_HTTP
+        ? httpJSON('GET', '/api/mcp').then(function(r){ return { ok: r.ok, data: r.data }; })
+        : cliJSON('mcp-get');
+    p.then(function(r){
+        if (!r.ok || !r.data || !r.data.config) return;
+        var c = r.data.config;
+        $('mcp-enabled').checked = c.enabled !== false;
+        $('mcp-bind').value = (c.bind === '0.0.0.0') ? '0.0.0.0' : '127.0.0.1';
+        $('mcp-port').value = c.port || 8789;
+        $('mcp-token').value = c.token || '';
+        renderMcpTools(r.data.all_tools, c.tools);
+        updateMcpHint(c);
+    });
+}
+
+$('btn-mcp-regen').onclick = function(){
+    var arr = new Uint8Array(24);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+    else for (var i = 0; i < 24; i++) arr[i] = Math.floor(Math.random() * 256);
+    var hex = '';
+    for (var j = 0; j < arr.length; j++) hex += ('0' + arr[j].toString(16)).slice(-2);
+    $('mcp-token').value = hex;
+    toast('已生成新 Token，请点击「保存 MCP 设置」生效');
+};
+
+$('btn-save-mcp').onclick = function(){
+    var tools = [];
+    var boxes = document.querySelectorAll('.mcp-tool');
+    for (var i = 0; i < boxes.length; i++) {
+        if (boxes[i].checked) tools.push(boxes[i].getAttribute('data-tool'));
+    }
+    var payload = {
+        enabled: $('mcp-enabled').checked,
+        bind: $('mcp-bind').value,
+        port: parseInt($('mcp-port').value, 10) || 0,
+        token: ($('mcp-token').value || '').trim(),
+        tools: tools
+    };
+    if (payload.bind !== '127.0.0.1' && payload.bind !== '0.0.0.0') { toast('绑定地址只能是 127.0.0.1 或 0.0.0.0'); return; }
+    if (!(payload.port >= 1024 && payload.port <= 65535)) { toast('端口需在 1024-65535 之间'); return; }
+    if (payload.token.length < 16 || payload.token.length > 128 || /\s/.test(payload.token)) {
+        toast('Token 强制要求：16-128 位且不含空白'); return;
+    }
+    var p;
+    if (IS_HTTP) {
+        p = httpJSON('POST', '/api/mcp', payload).then(function(r){
+            return { ok: r.ok, error: r.error, data: r.data, restarted: true };
+        });
+    } else {
+        p = cliJSON('mcp-set ' + q(b64encode(JSON.stringify(payload)))).then(function(r){
+            return { ok: r.ok, error: (r.data && r.data.error) || '', data: r.data, restarted: false };
+        });
+    }
+    p.then(function(r){
+        if (!r.ok) { toast('保存失败：' + (r.error || '未知错误')); return; }
+        var saved = (r.data && r.data.config) ? r.data.config : payload;
+        updateMcpHint(saved);
+        toast('MCP 设置已保存' + (saved.enabled ? '，服务已重载' : '（MCP 已关闭）'));
+    });
 };
 
 /* ---------- 弹窗 & 重命名 ---------- */
@@ -1178,16 +1473,30 @@ function openRenameModal(){
         var err = nameError(nn);
         if (err) { $('rename-err').textContent = err; return false; }
         if (nn === oldName) { $('rename-err').textContent = '名称没有变化'; return false; }
-        var cmd = 'sh ' + q(FRPCTL) + ' rename ' + q(oldType) + ' ' + q(oldName) + ' ' + q(nn);
-        return sh(cmd).then(function(r){
-            var out = (r.out || '').trim();
-            if (r.code !== 0 || out.indexOf('OK|') !== 0) {
-                $('rename-err').textContent = out.split('\n')[0] || '重命名失败';
+        var req;
+        if (IS_HTTP) {
+            req = httpJSON('POST', '/api/rename', { type: oldType, name: oldName, new_name: nn }).then(function(r){
+                if (!r.ok) return { ok: false, error: r.error || '重命名失败' };
+                return { ok: true, wasRunning: !!r.data.wasRunning, newId: r.data.id || (oldType + '-' + nn) };
+            });
+        } else {
+            var cmd = 'sh ' + q(FRPCTL) + ' rename ' + q(oldType) + ' ' + q(oldName) + ' ' + q(nn);
+            req = sh(cmd).then(function(r){
+                var out = (r.out || '').trim();
+                if (r.code !== 0 || out.indexOf('OK|') !== 0) {
+                    return { ok: false, error: out.split('\n')[0] || '重命名失败' };
+                }
+                var parts = out.split('\n')[0].split('|');
+                return { ok: true, wasRunning: parts[1] === '1', newId: parts[2] };
+            });
+        }
+        return req.then(function(r){
+            if (!r.ok) {
+                $('rename-err').textContent = r.error || '重命名失败';
                 return false;
             }
-            var parts = out.split('\n')[0].split('|');
-            var wasRunning = parts[1] === '1';
-            var newId = parts[2];
+            var wasRunning = r.wasRunning;
+            var newId = r.newId;
             S.cur = { type: oldType, name: nn };
             S.curSince = Date.now();
             if (S.logTarget === oldId) S.logTarget = newId;
@@ -1221,8 +1530,8 @@ for (var ti = 0; ti < tabBtns.length; ti++) {
 }
 
 function init(){
-    if (!It) {
-        $('instances').innerHTML = '<div class="card"><span class="muted">请从 KernelSU 模块内打开 WebUI</span></div>';
+    if (!It && !IS_HTTP) {
+        $('instances').innerHTML = '<div class="card"><span class="muted">请从 KernelSU 模块内打开 WebUI，或在本机浏览器访问 http://127.0.0.1:8789/</span></div>';
         return;
     }
     refreshState();
@@ -1237,7 +1546,7 @@ init();
 })();
 </script>
 <div style="text-align:center;padding:16px 0 8px;font-size:11px;color:#8e8e93;line-height:1.6;">
-    CHERWIN FRPC 多实例 Fork v1.3.2 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
+    CHERWIN FRPC 多实例 Fork v1.4.0 · 原版 By <a href="https://github.com/CHERWING" style="color:#007aff;text-decoration:none;">CHERWIN</a><br>
     原版仓库：<a href="https://github.com/CHERWING/CHERWIN_FRPC" style="color:#007aff;text-decoration:none;">github.com/CHERWING/CHERWIN_FRPC</a>
 </div>
 </body>

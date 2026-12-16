@@ -1,8 +1,8 @@
 [中文](README.md) | [English](README_en.md)
 
-# CHERWIN FRPC · 多实例 Fork（frpc + frps / frp v0.72.1）
+# CHERWIN FRPC · 多实例 Fork（frpc + frps / frp v0.72.1 / 内嵌 MCP）
 
-> 高性能 FRP 内网穿透模块 (KernelSU / Magisk 专版) · 多实例 Fork v1.3.2，基于 [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2（commit `d23be12`）
+> 高性能 FRP 内网穿透模块 (KernelSU / Magisk 专版) · 多实例 Fork v1.4.0，基于 [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2（commit `d23be12`）
 
 本 Fork 在 CHERWIN 原版 Shell 守护 + 单文件 KernelSU WebUI 的基础上：
 
@@ -10,14 +10,15 @@
 - **frps 支持**：模块内新增 `bin/frps` 与 `conf/frps/<name>.toml`，frps 服务端与 frpc 客户端可同机并行、互不影响。
 - **多隧道 / 多实例**：同一 server 多隧道 = 单个 frpc 配置写多个 `[[proxies]]`；不同 server 或本机 frps = 各自独立的 `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` 实例，统一由 `lib/frpctl.sh` 管理（独立 PID `run/<type>-<name>.pid`、独立日志 `log/<type>-<name>.log`、独立端口）。
 - **WebUI 多实例面板**：实例下拉切换、新建 frpc/frps 实例（自动分配不冲突端口）、开机自启勾选、逐实例启停/重启/日志/配置编辑（保存前 `verify` 校验）。
+- **内嵌 MCP 服务器（v1.4.0）**：Node WebUI 服务挂载 Streamable HTTP `POST /mcp`，Bearer Token 强制，12 个白名单工具（只读/启停/配置写入），密钥脱敏、路径穿越拦截、限流；设置页可视化开关/绑定/端口/Token/工具集。
 
-> 仓库：<https://github.com/Tianxuan666/CHERWIN_FRPC>（私有，默认分支 `main`）。`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 已填该仓库地址（`https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/...` 与 `https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.3.2/...`）。
-> ⚠️ 私有仓库的 `raw.githubusercontent.com` 直链与 Release 资产在无 GitHub token 时外部无法访问（返回 404/需鉴权）；模块内更新器或外部访问需改用带 token 的方式，或把本仓库公开。
+> 仓库：<https://github.com/Tianxuan666/CHERWIN_FRPC>（public，默认分支 `main`）。`module.prop` 的 `updateJson` 与 `update.json` 的 `zipUrl`/`changelog` 已填该仓库地址（`https://raw.githubusercontent.com/Tianxuan666/CHERWIN_FRPC/main/...` 与 `https://github.com/Tianxuan666/CHERWIN_FRPC/releases/download/v1.4.0/...`）。
 
 ## 核心特性
 
 - **多实例 frpc / frps**：`conf/frpc/<name>.toml` + `conf/frps/<name>.toml`，自启动由 `conf/autostart.conf` 控制（每行 `frpc|<name>` / `frps|<name>`，缺省全部自启）
-- **KernelSU 原生管理面板**：`ksu.exec()` API，无需 HTTP 服务，从模块管理器点击「WebUI」按钮打开
+- **KernelSU 原生管理面板**：`ksu.exec()` API，从模块管理器点击「WebUI」按钮打开；v1.4.0 起同时提供 Node 版 WebUI（本机浏览器 `http://127.0.0.1:8789/`）
+- **内嵌 MCP 服务器**：`POST /mcp`（Streamable HTTP）+ Bearer Token；白名单工具见下文「MCP 服务器」
 - **实时状态监控**：进程存活/PID、服务端连接、代理通道状态、运行时间、内存占用
 - **配置热重载**：WebUI 内编辑当前实例配置，base64 保存 → `frpc/frps verify` 校验 → 重启当前实例
 - **配置保留机制**：`/data/local/tmp/.cherwin_frpc_backup/conf`（整目录：frpc/、frps/、autostart.conf），兼容旧版 `.frpc_config_backup`
@@ -44,6 +45,29 @@ KernelSU 模块列表中点击 `CHERWIN FRPC` 的 **WebUI 图标 (`<>`)**，在�
 - 同一 server 多隧道：在同一个 `conf/frpc/<name>.toml` 里写多个 `[[proxies]]`，`name` 必须全局唯一（frp v0.70.0 起重名会被拒绝）。
 - 不同 server 多 frpc：WebUI 新建实例（`frpctl.sh create frpc <name>`），端口自动错开（如 7400 → 7401）。
 
+### 4. MCP 服务器（v1.4.0）
+- 配置文件 `conf/mcp.conf`（首次安装/启动自动生成随机 token）：
+  ```ini
+  [mcp]
+  enabled=1
+  bind=127.0.0.1            # 仅 127.0.0.1 或 0.0.0.0
+  port=8789
+  token=<48 位随机 hex，强制>
+  tools=list_instances,snapshot,status,get_config,get_logs,start,stop,restart,reload,add_config,update_config,delete_config
+  ```
+- WebUI 设置页「MCP 服务器」卡片可开关、切换绑定、改端口/Token、勾选允许的工具；保存后服务自动重载监听。
+- 端点：`http://127.0.0.1:8789/mcp`（Streamable HTTP，POST JSON-RPC 2.0），鉴权 `Authorization: Bearer <token>`。
+- 白名单只读工具：`list_instances`、`snapshot`、`status`、`get_config`（敏感字段脱敏 `***REDACTED***`）、`get_logs`（≤200 行/32KB，敏感值脱敏）；控制：`start`/`stop`/`restart`/`reload`；写入：`add_config`/`update_config`/`delete_config`（实例名强校验、TOML `frp verify`、路径限定 `conf/<type>/`）。
+- 安全：默认 `127.0.0.1`；强制 Token（常量时间比较）；`bind=0.0.0.0` 时 WebUI/API 仍仅允许回环访问，只有 `/mcp` 对远端开放；每 IP 60s 限流 120 次；请求体 ≤512KB；日志轮转 ≤1MB 且不记录 token/请求体。
+- 调用示例：
+  ```sh
+  TOKEN=$(awk -F= '/^token=/{print $2}' /data/adb/modules/CHERWIN_FRPC/conf/mcp.conf)
+  curl -s http://127.0.0.1:8789/mcp \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+  ```
+- Node 版 WebUI（本机浏览器）：`http://127.0.0.1:8789/`；服务管理：`sh server/ctl.sh {start|stop|restart|status}`，日志 `log/webui.log`。
+
 ## 目录结构
 
 ```
@@ -58,9 +82,11 @@ KernelSU 模块列表中点击 `CHERWIN FRPC` 的 **WebUI 图标 (`<>`)**，在�
 │   ├── samples/*.toml              # 参考示例（不参与启动）
 │   └── legacy/                     # 旧版 conf/frpc.toml 等归档（升级后生成）
 ├── lib/frpctl.sh                   # 公共库：list/status/start/stop/restart/create
-├── log/<type>-<name>.log           # 实例日志；service.log 为守护日志
-├── run/<type>-<name>.pid           # 实例 PID
-└── webroot/index.html              # 多实例 WebUI
+├── server/                         # Node WebUI + MCP 后端（webServer/controlService/mcpServer/cli/ctl.sh）
+├── node/                           # 内置 Node.js 24.24.0 aarch64 运行时 + 依赖库（见 node/README.md）
+├── log/<type>-<name>.log           # 实例日志；service.log 守护日志；webui.log 服务日志
+├── run/<type>-<name>.pid           # 实例 PID；run/webui.pid 为 Node 服务 PID
+└── webroot/index.html              # 多实例 WebUI（KernelSU 与 HTTP 双模式）
 ```
 
 ## 脚本用法

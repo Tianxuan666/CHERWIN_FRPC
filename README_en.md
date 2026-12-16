@@ -1,8 +1,8 @@
 [中文](README.md) | [English](README_en.md)
 
-# CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1)
+# CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1 / embedded MCP)
 
-> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.3.2 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
+> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.4.0 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
 
 What this fork adds on top of the original Shell daemon + single-file KernelSU WebUI:
 
@@ -10,9 +10,9 @@ What this fork adds on top of the original Shell daemon + single-file KernelSU W
 - **frps support**: ships `bin/frps` and `conf/frps/<name>.toml`; frps server and frpc clients run side by side as independent processes.
 - **Multi-tunnel / multi-instance**: multiple tunnels to one server = multiple `[[proxies]]` in one frpc config; different servers or local frps = separate `conf/frpc/<name>.toml` / `conf/frps/<name>.toml` instances managed by `lib/frpctl.sh` (per-instance PID `run/<type>-<name>.pid`, log `log/<type>-<name>.log`, unique listen ports).
 - **Multi-instance WebUI**: instance dropdown, create frpc/frps instance (auto-assigned non-conflicting ports), autostart checkbox, per-instance start/stop/restart/logs/config editing with `verify` before save.
+- **Embedded MCP server (v1.4.0)**: Node WebUI service mounts Streamable HTTP `POST /mcp` with mandatory Bearer token, 12 whitelisted tools (read-only / lifecycle / config write), secret redaction, path-traversal guards and rate limiting; configurable in Settings page.
 
-> Repo: <https://github.com/Tianxuan666/CHERWIN_FRPC> (private, default branch `main`). `updateJson` in `module.prop` and `zipUrl` / `changelog` in `update.json` point to this repo.
-> ⚠️ Because the repo is private, `raw.githubusercontent.com` URLs and Release assets are not accessible without a GitHub token (404/auth required); use token-authenticated access or make the repo public if external updaters must reach them.
+> Repo: <https://github.com/Tianxuan666/CHERWIN_FRPC> (public, default branch `main`). `updateJson` in `module.prop` and `zipUrl` / `changelog` in `update.json` point to this repo.
 
 ## Key Features
 
@@ -31,6 +31,7 @@ What this fork adds on top of the original Shell daemon + single-file KernelSU W
 2. Open the module's WebUI (`<>`) inside KernelSU.
 3. Default instance `conf/frpc/default.toml` autostarts; local frps `conf/frps/local.toml` exists but is not autostarted. Toggle "开机自启" in WebUI for the selected instance, or start it manually.
 4. New instances: enter a name at the top of the WebUI and click `+ frpc` / `+ frps` (same as `frpctl.sh create <type> <name>`).
+5. MCP server (v1.4.0): `conf/mcp.conf` (`[mcp] enabled/bind/port/token/tools`, default `127.0.0.1:8789`, 48-hex random token). Endpoint `POST /mcp` (Streamable HTTP, JSON-RPC 2.0) requires `Authorization: Bearer <token>`. Tools: `list_instances`, `snapshot`, `status`, `get_config` (redacted), `get_logs` (≤200 lines/32KB), `start`, `stop`, `restart`, `reload`, `add_config`, `update_config`, `delete_config`. WebUI/API stay loopback-only even with `bind=0.0.0.0`. Node WebUI: `http://127.0.0.1:8789/`; service: `sh server/ctl.sh {start|stop|restart|status}`.
 
 ## Directory Layout
 
@@ -44,9 +45,11 @@ What this fork adds on top of the original Shell daemon + single-file KernelSU W
 ├── conf/templates/{frpc,frps}.toml  # base templates for new instances
 ├── conf/samples/*.toml              # reference samples
 ├── lib/frpctl.sh                    # list/status/start/stop/restart/create
-├── run/<type>-<name>.pid
-├── log/<type>-<name>.log, log/service.log
-└── webroot/index.html               # multi-instance WebUI
+├── server/                          # Node WebUI + MCP backend (webServer/controlService/mcpServer/cli/ctl.sh)
+├── node/                            # bundled Node.js 24.24.0 aarch64 runtime + libs (see node/README.md)
+├── run/<type>-<name>.pid, run/webui.pid
+├── log/<type>-<name>.log, log/service.log, log/webui.log
+└── webroot/index.html               # multi-instance WebUI (KernelSU + HTTP dual mode)
 ```
 
 ## Scripts

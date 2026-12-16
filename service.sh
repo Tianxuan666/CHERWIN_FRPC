@@ -164,6 +164,11 @@ done
 
 frp_start_all
 
+# 启动 Node WebUI + MCP 服务（需要内置 node 运行时；失败不影响 frp 实例）
+if [ -x "$MODDIR/node/bin/node" ] && [ -f "$MODDIR/server/webServer.js" ]; then
+    sh "$MODDIR/server/ctl.sh" start >/dev/null 2>&1
+fi
+
 nohup scheduler_loop > /dev/null 2>&1 &
 nohup check_battery_and_stop > /dev/null 2>&1 &
 nohup watchdog_connection > /dev/null 2>&1 &

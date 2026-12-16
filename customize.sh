@@ -41,7 +41,7 @@ ui_print " ****************************************************"
 ui_print " "
 ui_print " ===================================================="
 ui_print "  > 模块名称: CHERWIN FRPC 客户端 (多实例 Fork)"
-ui_print "  > 模块版本: v1.3.2 (核心 v0.72.1)"
+ui_print "  > 模块版本: v1.4.0 (核心 v0.72.1 · 内嵌 MCP 服务器)"
 ui_print "  > 模块作者: CHERWIN (fork maintained by Tianxuan666)"
 ui_print "  > 设备架构: $ARCH_NAME"
 ui_print "  > 支持面板: KernelSU / Magisk"
@@ -97,11 +97,20 @@ ui_print " [4/5] [+] 设置脚本权限..."
 set_perm_recursive $MODDIR 0 0 0755 0644
 set_perm_recursive $MODDIR/bin 0 0 0755 0755
 set_perm_recursive $MODDIR/lib 0 0 0755 0755
-for f in action.sh service.sh start.sh stop.sh restart.sh uninstall.sh customize.sh lib/frpctl.sh; do
+set_perm_recursive $MODDIR/server 0 0 0755 0755
+if [ -d "$MODDIR/node" ]; then
+    set_perm_recursive $MODDIR/node 0 0 0755 0755
+    set_perm "$MODDIR/node/bin/node" 0 0 0755 0755
+fi
+for f in action.sh service.sh start.sh stop.sh restart.sh uninstall.sh customize.sh lib/frpctl.sh server/ctl.sh; do
     set_perm "$MODDIR/$f" 0 0 0755 0755
 done
 set_perm "$MODDIR/bin/frpc" 0 0 0755 0755
 set_perm "$MODDIR/bin/frps" 0 0 0755 0755
+# 首次安装生成 conf/mcp.conf（含随机 token，强制启用）
+if [ -x "$MODDIR/node/bin/node" ]; then
+    LD_LIBRARY_PATH="$MODDIR/node/lib" "$MODDIR/node/bin/node" "$MODDIR/server/cli.js" mcp-ensure >/dev/null 2>&1
+fi
 sleep 1
 
 ui_print " [5/5] [+] 安装大功告成！"
@@ -115,8 +124,11 @@ ui_print "     不同 server 或本机 frps = 各自独立实例。"
 ui_print "  2. conf/autostart.conf 每行一个自启实例（如 frpc|default）；"
 ui_print "     默认仅 frpc|default 自启，frps|local 需手动启动或勾选开机自启。"
 ui_print "  3. 在 KernelSU 模块列表点击「⚡」：切换全部自启实例启动/停止。"
-ui_print "  4. 点击模块「WebUI ( < > )」按钮打开多实例管理面板。"
-ui_print "  5. 管理面板需在 KernelSU WebView 内打开使用。"
+ui_print "  4. 点击模块「WebUI ( < > )」按钮打开多实例管理面板（KernelSU WebView）。"
+ui_print "  5. 设置页新增「MCP 服务」：默认监听 127.0.0.1:8789，Bearer Token 强制，"
+ui_print "     可在设置页查看/重置 token 与开关允许的工具；也可用浏览器打开"
+ui_print "     http://127.0.0.1:8789/ 使用 Node 版 WebUI。"
+ui_print "  6. 管理面板需在 KernelSU WebView 内打开使用（或本机浏览器访问 127.0.0.1:8789）。"
 ui_print " "
 ui_print "  感谢使用 CHERWIN 专属定制模块！"
 ui_print " "

@@ -8,3 +8,5 @@ bin/* binary
 *.md text eol=lf
 *.json text eol=lf
 *.prop text eol=lf
+node/** binary
+*.so.* binary
