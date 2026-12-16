@@ -2,7 +2,7 @@
 
 # CHERWIN FRPC · Multi-Instance Fork (frpc + frps / frp v0.72.1)
 
-> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.3.0 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
+> High-Performance FRP tunneling module for Android Root (KernelSU / Magisk) · Fork v1.3.1 based on [CHERWING/CHERWIN_FRPC](https://github.com/CHERWING/CHERWIN_FRPC) v1.2.2 (commit `d23be12`)
 
 What this fork adds on top of the original Shell daemon + single-file KernelSU WebUI:
 
@@ -80,6 +80,7 @@ sh /data/adb/modules/CHERWIN_FRPC/lib/frpctl.sh create frpc serverb
 
 ## Changelog
 
+- **v1.3.1** — fix K40 field-test issues: real proxy/visitor status from frp logs (no longer stuck offline); no status text flicker; single `snapshot` call per poll, 5s polling paused when hidden, smaller log tail (fast WebUI); grouped frpc/frps cards
 - **v1.3.0 (fork)** — frp core v0.72.1 (frpc + frps); multi-instance layout; `lib/frpctl.sh`; multi-instance service/start/stop/restart/action/customize/uninstall; multi-instance WebUI; directory backup + legacy migration
 - **v1.2.2** — original release (see README.md)
 

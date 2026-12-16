@@ -474,6 +474,155 @@ frp_create() {
     return 0
 }
 
+# ---------- 运行状态快照（WebUI 单次调用，避免多次 exec） ----------
+
+# 从 frpc 日志推导服务端连接状态：connected|connecting|error|unknown
+frp_conn_state() {
+    local _lf _line
+    _lf=$1
+    [ -f "$_lf" ] || { echo stopped; return; }
+    _line=$(tail -n 300 "$_lf" 2>/dev/null | grep -E "login to server success|login to server failed|try to connect to server|connect to server error|session shutdown|i/o timeout|connection refused" | tail -n 1)
+    case "$_line" in
+        *"login to server success"*) echo connected ;;
+        *"try to connect to server"*) echo connecting ;;
+        *"login to server failed"*|*"connect to server error"*|*"session shutdown"*|*"i/o timeout"*|*"connection refused"*) echo error ;;
+        *) echo unknown ;;
+    esac
+}
+
+# 解析配置里的 [[proxies]] / [[visitors]] 条目：输出 "kind|name|type"
+frp_conf_entries() {
+    awk '
+    function trim(s) { gsub(/^[ \t\r]+/, "", s); gsub(/[ \t\r]+$/, "", s); return s }
+    BEGIN { kind = ""; nm = ""; tp = "" }
+    /^[ \t]*\[\[proxies\]\]/ {
+        if (kind != "" && nm != "") print kind "|" nm "|" tp
+        kind = "proxy"; nm = ""; tp = ""; next
+    }
+    /^[ \t]*\[\[visitors\]\]/ {
+        if (kind != "" && nm != "") print kind "|" nm "|" tp
+        kind = "visitor"; nm = ""; tp = ""; next
+    }
+    /^[ \t]*\[/ {
+        if (kind != "" && nm != "") print kind "|" nm "|" tp
+        kind = ""; nm = ""; tp = ""; next
+    }
+    kind != "" && /^[ \t]*(name|type)[ \t]*=/ {
+        line = $0; sub(/[ \t]*#.*$/, "", line)
+        eq = index(line, "=")
+        if (eq > 0) {
+            k = trim(substr(line, 1, eq - 1)); v = trim(substr(line, eq + 1)); gsub(/"/, "", v)
+            if (k == "name") nm = v; else if (k == "type") tp = v
+        }
+    }
+    END { if (kind != "" && nm != "") print kind "|" nm "|" tp }
+    ' "$1" 2>/dev/null
+}
+
+# 单个 frpc 实例的 proxy/visitor 真实状态：输出 "kind|name|type|state"
+# state: online|offline|error|pending
+#   - 未连接到服务端 -> offline
+#   - 已连接：取最近一次 login to server success 之后的日志判断
+#     proxy:   "[name] start proxy success" -> online；"[name] start error" -> error；否则 pending
+#     visitor: "visitor added: ... [name]" 或 "start visitor success" -> online；否则 pending
+frp_entry_states() {
+    local _type _name _conf _lf _conn _ln _seg _k _n _t _st
+    _type=$1; _name=$2
+    [ "$_type" = "frpc" ] || return 0
+    _conf=$(frp_conf_file "$_type" "$_name")
+    [ -f "$_conf" ] || return 0
+    _lf=$(frp_log_file "$_type-$_name")
+    _conn=$(frp_conn_state "$_lf")
+    _ln=$(grep -n "login to server success" "$_lf" 2>/dev/null | tail -n 1 | cut -d: -f1)
+    [ -n "$_ln" ] || _ln=0
+    _seg=$(tail -n +$((_ln + 1)) "$_lf" 2>/dev/null)
+    frp_conf_entries "$_conf" | while IFS='|' read -r _k _n _t; do
+        [ -n "$_n" ] || continue
+        if [ "$_conn" != "connected" ]; then
+            echo "$_k|$_n|$_t|offline"
+            continue
+        fi
+        if [ "$_k" = "proxy" ]; then
+            if printf '%s\n' "$_seg" | grep -F "[$_n] start proxy success" >/dev/null 2>&1; then
+                _st=online
+            elif printf '%s\n' "$_seg" | grep -F "[$_n] start error" >/dev/null 2>&1; then
+                _st=error
+            else
+                _st=pending
+            fi
+        else
+            if printf '%s\n' "$_seg" | grep -F "[$_n]" | grep -F "visitor added" >/dev/null 2>&1; then
+                _st=online
+            elif printf '%s\n' "$_seg" | grep -F "start visitor success" >/dev/null 2>&1; then
+                _st=online
+            else
+                _st=pending
+            fi
+        fi
+        echo "$_k|$_n|$_t|$_st"
+    done
+}
+
+frp_proc_uptime() {
+    local _pid _st _up
+    _pid=$1
+    _st=$(sed 's/.*) //' "/proc/$_pid/stat" 2>/dev/null | awk '{print $20}')
+    case "$_st" in ''|*[!0-9]*) echo "-"; return ;; esac
+    _up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null | cut -d. -f1)
+    case "$_up" in ''|*[!0-9]*) echo "-"; return ;; esac
+    awk -v up="$_up" -v st="$_st" 'BEGIN { t = int(up - st / 100); if (t < 0) t = 0; d = int(t/86400); h = int((t%86400)/3600); m = int((t%3600)/60); s = t%60; if (d > 0) printf "%dd %02d:%02d:%02d\n", d, h, m, s; else printf "%02d:%02d:%02d\n", h, m, s }'
+}
+
+frp_proc_mem() {
+    local _m
+    _m=$(awk '/VmRSS/ { print $2; exit }' "/proc/$1/status" 2>/dev/null)
+    case "$_m" in ''|*[!0-9]*) echo "-" ;; *) echo "$_m" ;; esac
+}
+
+# 全量快照（供 WebUI 一次 exec 读取）
+#   I|type|name|running|pid|autostart|conn|uptime|mem_kb|webport
+#   P|type|name|kind|entry|proxytype|state
+frp_snapshot() {
+    local _t _n _f _id _run _pid _auto _conn _up _mem _port _as
+    _as=" $(frp_autostart_ids | tr '\n' ' ') "
+    for _t in frpc frps; do
+        for _f in "$CONF_DIR/$_t"/*.toml; do
+            [ -f "$_f" ] || continue
+            _n=${_f##*/}; _n=${_n%.toml}
+            _id="$_t-$_n"
+            _run=0; _pid=""; _conn="stopped"; _up="-"; _mem="-"
+            if frp_is_running "$_id"; then
+                _run=1
+                _pid=$(tr -dc '0-9' < "$(frp_pid_file "$_id")" 2>/dev/null)
+                _up=$(frp_proc_uptime "$_pid")
+                _mem=$(frp_proc_mem "$_pid")
+                if [ "$_t" = "frpc" ]; then
+                    _conn=$(frp_conn_state "$(frp_log_file "$_id")")
+                else
+                    _conn="running"
+                fi
+            fi
+            _port=$(frp_toml_get "$_f" "webServer.port")
+            case "$_port" in ''|*[!0-9]*) _port=0 ;; esac
+            case "$_as" in *" $_id "*) _auto=1 ;; *) _auto=0 ;; esac
+            echo "I|$_t|$_n|$_run|$_pid|$_auto|$_conn|$_up|$_mem|$_port"
+            if [ "$_t" = "frpc" ]; then
+                if [ "$_run" = "1" ]; then
+                    frp_entry_states "$_t" "$_n" | while IFS='|' read -r _k _pname _ptype _pst; do
+                        [ -n "$_pname" ] || continue
+                        echo "P|$_t|$_n|$_k|$_pname|$_ptype|$_pst"
+                    done
+                else
+                    frp_conf_entries "$_f" | while IFS='|' read -r _k _pname _ptype; do
+                        [ -n "$_pname" ] || continue
+                        echo "P|$_t|$_n|$_k|$_pname|$_ptype|offline"
+                    done
+                fi
+            fi
+        done
+    done
+}
+
 frp_start_all() {
     local _id
     for _id in $(frp_autostart_ids); do
@@ -528,6 +677,9 @@ case "${0##*/}" in
             autostart)
                 frp_autostart_ids
                 ;;
+            snapshot)
+                frp_snapshot
+                ;;
             start|stop|restart)
                 if [ -z "$1" ] || [ -z "$2" ]; then
                     echo "usage: frpctl.sh $_cmd <frpc|frps> <name>"
@@ -559,7 +711,7 @@ case "${0##*/}" in
                 frp_wait_login_and_backup "$1"
                 ;;
             *)
-                echo "usage: frpctl.sh {list|status|autostart|start|stop|restart|start-all|stop-all|restart-all|create|update-desc} [type] [name]"
+                echo "usage: frpctl.sh {list|status|snapshot|autostart|start|stop|restart|start-all|stop-all|restart-all|create|update-desc} [type] [name]"
                 exit 2
                 ;;
         esac

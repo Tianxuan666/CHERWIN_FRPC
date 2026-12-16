@@ -1,5 +1,23 @@
 # 更新日志 (Changelog)
 
+## v1.3.1
+🐛 修复（源自 K40 真机验收反馈）
+
+**代理通道一直显示「离线」**
+* 根因：旧 WebUI 用 `grep "^name = "` 把 `[[proxies]]` 与 `[[visitors]]` 的名字混在一起，再取日志里含该名字的最后一行判断是否包含 `success` 子串；frp 对访客的成功日志是 `visitor added: [...]` / `start visitor success`，不含 `success`，永远判离线。
+* 修复：`lib/frpctl.sh` 新增 `snapshot` 子命令，解析 `[[proxies]]` / `[[visitors]]` 块并按 frp 真实日志语义判定：`login to server success` 之后的 `[name] start proxy success` → 在线；`[name] start error` → 启动失败；visitor 的 `visitor added` / `start visitor success` → 在线；未连接或进程未运行 → 离线；其余为「注册中」。同一 server 多隧道（多 `[[proxies]]`）逐条显示。
+
+**服务端连接状态「已连接 ↔ 检测中」闪烁**
+* 根因：每轮轮询先把文字重置成「检测中…」再异步回填，且 `setInterval` 固定 6s 与串行 await 叠加，可能并发/重叠刷新。
+* 修复：状态文本只在拿到新快照后更新（不再写「检测中」占位）；加 in-flight 去重 + 完成后 `setTimeout` 链式调度；快照文本未变化时不重绘 DOM。
+
+**WebUI 打开慢、像断网**
+* 根因：每轮刷新串行发起 6–10 次 `ksu.exec`（且 `ksu.exec` 为同步阻塞调用），旧的 `sh()` 只认 `exitCode` 字段，未识别 KernelSU/ReSukiSU 同步返回的 `{errno, stdout, stderr}`，落到回调分支再等 20s 超时；日志每次全量 `tail -n 100`+ 多次 grep。
+* 修复：`sh()` 识别 `{errno, stdout}` 同步返回、Promise、字符串、回调多种形态，一次调用拿到结果；每轮只发 1 次 `frpctl.sh snapshot`；轮询 5s 且页面隐藏时暂停，回来立即刷新；日志每次 `tail -n 80` 且仅在日志页刷新；配置仅在打开配置页时读取。
+
+🎨 UI
+* 每个实例独立卡片：`FRPC 客户端` / `FRPS 服务端` 分组；卡片含类型徽章、实例名、运行状态 pill、连接状态、PID/运行时间/内存/面板端口、代理/访客 chips（仅 frpc）、开机自启开关、启动/停止/重启/配置/日志/仪表盘按钮；顶部「全部启动 / 全部停止」；底部统一的新建实例卡片。
+
 ## v1.3.0 (Fork)
 🔄 核心升级：frp v0.69.1 → v0.72.1（官方 android_arm64 预编译包，bin/frpc 覆盖 + 新增 bin/frps，sha256 对齐官方 checksums，无需重编 frp 本体）
 
